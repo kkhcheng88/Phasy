@@ -1,0 +1,75 @@
+<svg viewBox="0 0 400 300" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <radialGradient id="mglow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#5eead4" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#5eead4" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="400" height="300" fill="#fffcf0"/>
+  <!-- Floor shadow -->
+  <ellipse cx="206" cy="272" rx="115" ry="11" fill="#efe4d4"/>
+
+  <!-- Wooden Stool -->
+  <g stroke="#3b2f2a" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M138 224 L132 270 M200 224 L206 270 M152 226 L150 264 M186 226 L188 264" fill="none" stroke="#a1623b" stroke-width="6"/>
+    <path d="M138 224 L132 270 M200 224 L206 270" fill="none"/>
+    <rect x="124" y="212" width="90" height="14" rx="7" fill="#d99b66"/>
+  </g>
+
+  <!-- Helper (standing behind, retro 90s short bob Mom in sunny yellow top!) -->
+  <g stroke="#3b2f2a" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Helper skirt & legs -->
+    <path d="M236 225 L234 268 M268 225 L270 268" stroke="#fde2cc" stroke-width="11"/>
+    <path d="M229 266 Q220 272 238 273 M264 266 Q256 272 276 273" fill="#e85a5a"/>
+    <path d="M224 188 L280 188 L288 232 L218 232 Z" fill="#e85a5a"/>
+    <!-- Helper sunny yellow shirt -->
+    <path d="M224 128 Q254 118 282 132 L284 192 L222 192 Z" fill="#ffd859"/>
+    <!-- Helper head with cute classic 90s short bob hair & jagged bangs -->
+    <ellipse cx="248" cy="84" rx="34" ry="31" fill="#fde2cc"/>
+    <path d="M214 82 C210 42, 286 38, 284 84 C284 96, 278 104, 272 104 C272 88, 274 72, 266 64 L258 72 L250 62 L242 72 L234 62 L224 72 C218 76, 216 86, 214 82 Z" fill="#3b2f2a"/>
+    <!-- Cute Maruko-style face -->
+    <circle cx="234" cy="86" r="2.7" fill="#3b2f2a"/>
+    <circle cx="254" cy="86" r="2.7" fill="#3b2f2a"/>
+    <ellipse cx="225" cy="93" rx="6" ry="3.5" fill="#ff9aa2" stroke="none"/>
+    <ellipse cx="262" cy="93" rx="6" ry="3.5" fill="#ff9aa2" stroke="none"/>
+    <path d="M239 95 Q244 101 249 95" fill="none" stroke-width="2.6"/>
+  </g>
+
+  <!-- Soft mint healing glow on Receiver's shoulders -->
+  <ellipse cx="172" cy="148" rx="46" ry="28" fill="url(#mglow)"/>
+
+  <!-- Receiver (seated Dad in sky-blue home tee, happily relaxed!) -->
+  <g stroke="#3b2f2a" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Pants & feet -->
+    <path d="M138 206 L194 206 L196 226 L142 226 L142 266 L124 266 L124 218 Z" fill="#64748b"/>
+    <path d="M158 222 L158 266 L176 266 L176 222" fill="#64748b"/>
+    <ellipse cx="128" cy="268" rx="13" ry="6" fill="#fff"/>
+    <ellipse cx="164" cy="268" rx="13" ry="6" fill="#fff"/>
+    <!-- Sky-blue home t-shirt torso -->
+    <path d="M136 144 Q168 134 200 144 L204 210 L132 210 Z" fill="#7dd3fc"/>
+    <!-- Relaxed arm resting on knee -->
+    <path d="M142 152 Q126 184 146 208 L166 208" fill="none" stroke="#fde2cc" stroke-width="13"/>
+    <path d="M142 152 Q126 184 146 208 L166 208" fill="none"/>
+    <!-- Receiver head (relaxed closed happy eyes) -->
+    <ellipse cx="166" cy="108" rx="33" ry="31" fill="#fde2cc"/>
+    <path d="M134 102 C134 68, 200 66, 198 102 C192 86, 180 82, 166 84 C150 82, 140 88, 134 102 Z" fill="#3b2f2a"/>
+    <path d="M146 109 Q152 104 158 109 M170 109 Q176 104 182 109" fill="none" stroke-width="2.6"/>
+    <ellipse cx="144" cy="116" rx="6.5" ry="3.8" fill="#ff9aa2" stroke="none"/>
+    <ellipse cx="183" cy="116" rx="6.5" ry="3.8" fill="#ff9aa2" stroke="none"/>
+    <path d="M159 120 Q164 125 169 120" fill="none" stroke-width="2.5"/>
+  </g>
+
+  <!-- Helper arms & hands gently placed on top of Receiver's shoulders -->
+  <g stroke="#3b2f2a" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M230 146 Q210 156 192 146" fill="none" stroke="#fde2cc" stroke-width="12"/>
+    <path d="M230 146 Q210 156 192 146" fill="none"/>
+    <ellipse cx="190" cy="144" rx="10" ry="7" fill="#fde2cc"/>
+    <ellipse cx="144" cy="144" rx="10" ry="7" fill="#fde2cc"/>
+  </g>
+
+  <!-- Happy 90s anime sparkles -->
+  <g fill="#ffd859" stroke="#3b2f2a" stroke-width="1.6">
+    <path d="M108 118 L111 126 L119 129 L111 132 L108 140 L105 132 L97 129 L105 126 Z"/>
+    <path d="M298 92 L300 98 L306 100 L300 102 L298 108 L296 102 L290 100 L296 98 Z"/>
+  </g>
+</svg>

@@ -1,0 +1,556 @@
+<!doctype html>
+<html lang="zh-HK">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Phasy — Z-Anatomy 3D 資產互動確認</title>
+<style>
+  :root {
+    --bg1: #eef2f6; --bg2: #d6dfe8; --ink: #1e293b; --muted: #64748b;
+    --card: rgba(255,255,255,0.92); --line: #cbd5e1; --accent: #0d9488;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: radial-gradient(120% 85% at 50% 28%, var(--bg1), var(--bg2));
+    color: var(--ink);
+    font: 14px/1.4 "Noto Sans HK", "PingFang HK", "Microsoft JhengHei", system-ui, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #stage { position: fixed; inset: 0; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+  .top {
+    position: fixed; top: max(10px, env(safe-area-inset-top)); left: 12px; right: 12px;
+    display: flex; flex-wrap: wrap; gap: 6px; justify-content: space-between; align-items: flex-start;
+    pointer-events: none; z-index: 10;
+  }
+  .top > * { pointer-events: auto; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    box-shadow: 0 4px 16px rgba(15,23,42,0.08); backdrop-filter: blur(8px);
+  }
+  .views, .sides { display: flex; gap: 4px; padding: 4px; }
+  button {
+    font: inherit; font-size: 13px; border: 1px solid var(--line); background: #fff; color: var(--ink);
+    border-radius: 8px; padding: 6px 10px; min-height: 34px; cursor: pointer;
+  }
+  button:active { background: #e2e8f0; }
+  button.active, button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+
+  .sheet {
+    position: fixed; left: 12px; right: 12px; bottom: max(10px, env(safe-area-inset-bottom));
+    max-width: 540px; margin: 0 auto; padding: 10px 12px; z-index: 10;
+    max-height: 44vh; display: flex; flex-direction: column; gap: 8px;
+  }
+  @media (min-width: 900px) {
+    .sheet { left: auto; top: 64px; bottom: 16px; right: 16px; width: 350px; max-height: none; margin: 0; }
+  }
+
+  .header-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .title { font-size: 16px; font-weight: 700; margin: 0; }
+  .sub { font-size: 12px; color: var(--muted); }
+  .safety-note {
+    font-size: 12px; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b;
+    border-radius: 8px; padding: 6px 8px; display: none;
+  }
+  .safety-note.show { display: block; }
+
+  .toggles { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; }
+  .toggles label {
+    display: inline-flex; align-items: center; gap: 4px; background: #f8fafc;
+    border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; cursor: pointer;
+  }
+  .toggles input[type="range"] { width: 64px; accent-color: var(--accent); }
+
+  .header-row, .safety-note, .toggles, .legend, .tabs, .meta { flex-shrink: 0; }
+  .tabs { display: flex; gap: 4px; overflow-x: auto; padding-bottom: 2px; }
+  .tabs button { flex: none; font-size: 12px; padding: 5px 9px; min-height: 30px; }
+
+  .list {
+    display: flex; flex-wrap: wrap; gap: 5px; overflow-y: auto; padding-right: 2px;
+    align-content: flex-start; flex: 1; min-height: 64px;
+  }
+  .chip {
+    font-size: 12px; padding: 5px 9px; min-height: 30px; border-radius: 999px;
+    border: 1px solid var(--line); background: #fff; color: var(--ink);
+  }
+  .chip.deep { border-style: dashed; }
+  .chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .meta { font-size: 11px; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .legend { display: flex; gap: 8px; flex-wrap: wrap; font-size: 11px; color: var(--muted); }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 3px; vertical-align: middle; }
+
+  #loading {
+    position: fixed; inset: 0; display: grid; place-items: center;
+    background: rgba(238,242,246,0.85); font-size: 15px; font-weight: 600; z-index: 30;
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "/prototypes/3d-muscle-view/vendor/three/build/three.module.js",
+    "three/addons/": "/prototypes/3d-muscle-view/vendor/three/examples/jsm/",
+    "three-mesh-bvh": "/assets/3d/vendor/three-mesh-bvh.module.js",
+    "meshopt-decoder": "/assets/3d/vendor/meshopt_decoder.mjs"
+  }
+}
+</script>
+</head>
+<body>
+<div id="stage"></div>
+<div id="loading">載入 Z-Anatomy 3D 模型（2.91 MB）…</div>
+
+<div class="top">
+  <div class="card views">
+    <button data-view="back" class="active">背面</button>
+    <button data-view="front">正面</button>
+    <button data-view="right">右側</button>
+    <button data-view="left">左側</button>
+    <button id="btnReset">重置全身</button>
+    <a href="./ux-demo.html" style="text-decoration:none;"><button class="primary" type="button">單肌 UX 試玩 →</button></a>
+  </div>
+  <div class="card sides">
+    <button data-side="R" class="active">右側</button>
+    <button data-side="L">左側</button>
+    <button data-side="B">雙側</button>
+  </div>
+</div>
+
+<div class="card sheet">
+  <div class="header-row">
+    <p class="title" id="selName">點選 3D 肌肉或下方清單</p>
+    <span class="sub" id="selSub">單指旋轉 · 雙指縮放</span>
+  </div>
+  <div class="safety-note" id="safetyNote"></div>
+
+  <div class="toggles">
+    <label>外皮 <input type="range" id="skinAlpha" min="0" max="100" value="28"></label>
+    <label><input type="checkbox" id="chkBones" checked> 骨骼</label>
+    <label><input type="checkbox" id="chkSafety" checked> 安全血管神經（聚焦時顯示）</label>
+    <label><input type="checkbox" id="chkAllSafety"> 顯示全部安全結構</label>
+  </div>
+
+  <div class="legend">
+    <span><i class="dot" style="background:#dc2626"></i>動脈</span>
+    <span><i class="dot" style="background:#2563eb"></i>靜脈</span>
+    <span><i class="dot" style="background:#eab308"></i>神經</span>
+    <span><i class="dot" style="background:#ea580c"></i>腎臟</span>
+    <span>虛線框＝深層肌肉</span>
+  </div>
+
+  <div class="tabs" id="regionTabs"></div>
+  <div class="list" id="muscleList"></div>
+
+  <div class="meta">
+    <span id="perfStats">準備中…</span>
+    <span>Z-Anatomy (CC BY-SA 4.0) · BodyParts3D</span>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshBVH, acceleratedRaycast } from 'three-mesh-bvh';
+import { MeshoptDecoder } from 'meshopt-decoder';
+
+THREE.Mesh.prototype.raycast = acceleratedRaycast;
+
+const loadingEl = document.getElementById('loading');
+const selNameEl = document.getElementById('selName');
+const selSubEl = document.getElementById('selSub');
+const safetyNoteEl = document.getElementById('safetyNote');
+const perfStatsEl = document.getElementById('perfStats');
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+document.getElementById('stage').appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(32, 1, 0.02, 20);
+scene.add(camera);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a93a0, 1.55));
+const keyLight = new THREE.DirectionalLight(0xffffff, 1.5);
+keyLight.position.set(0.8, 1.2, 1.4);
+camera.add(keyLight);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.minDistance = 0.25;
+controls.maxDistance = 5.5;
+
+const t0 = performance.now();
+await MeshoptDecoder.ready;
+const loader = new GLTFLoader();
+loader.setMeshoptDecoder(MeshoptDecoder);
+
+const [gltf, manifest] = await Promise.all([
+  loader.loadAsync('/assets/3d/z-anatomy.glb'),
+  fetch('/assets/3d/z-anatomy-manifest.json').then(r => r.json()),
+]);
+const decodeMs = Math.round(performance.now() - t0);
+
+const root = gltf.scene;
+const skin = root.getObjectByName('skin');
+const bones = root.getObjectByName('bones');
+const muscles = root.getObjectByName('muscles');
+const safety = root.getObjectByName('safety');
+
+const tBvh = performance.now();
+for (const m of [skin, bones, muscles, safety]) {
+  m.geometry.computeBoundingBox();
+  m.geometry.computeBoundingSphere();
+  m.geometry.boundsTree = new MeshBVH(m.geometry);
+}
+const bvhMs = Math.round(performance.now() - tBvh);
+
+// Materials — firmer warm skin silhouette with subtle Fresnel rim
+const skinMat = new THREE.MeshStandardMaterial({
+  color: 0xc28562, roughness: 0.65, metalness: 0.02,
+  transparent: true, opacity: 0.28, depthWrite: false, side: THREE.FrontSide,
+});
+skinMat.onBeforeCompile = (sh) => {
+  sh.fragmentShader = sh.fragmentShader.replace(
+    '#include <dithering_fragment>',
+    `#include <dithering_fragment>
+     float rim = pow(1.0 - abs(dot(normalize(vNormal), vec3(0.0, 0.0, 1.0))), 1.6);
+     gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.55, 0.32, 0.20), rim * 0.45);
+     gl_FragColor.a = clamp(gl_FragColor.a + rim * 0.28, 0.0, 0.85);`
+  );
+};
+skin.material = skinMat;
+skin.renderOrder = 3;
+
+bones.material = new THREE.MeshStandardMaterial({ color: 0xeee6d6, roughness: 0.78, metalness: 0 });
+bones.renderOrder = 0;
+
+const muscleParts = muscles.userData.parts;
+const muscleState = new Uint8Array(muscleParts.length * 4);
+const muscleTex = new THREE.DataTexture(muscleState, muscleParts.length, 1, THREE.RGBAFormat);
+
+function makeMuscleMat(mode) {
+  const mat = new THREE.MeshStandardMaterial({
+    roughness: 0.58, metalness: 0, side: THREE.DoubleSide,
+    transparent: mode === 'ghost', depthWrite: mode === 'solid',
+    opacity: mode === 'ghost' ? 0.17 : 1.0,
+  });
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uState = { value: muscleTex };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float _part;\nuniform sampler2D uState;\nvarying vec4 vPart;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPart = texelFetch(uState, ivec2(int(_part + 0.5), 0), 0);');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec4 vPart;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        ${mode === 'solid' ? 'if (vPart.a < 0.9) discard;' : 'if (vPart.a < 0.05 || vPart.a >= 0.9) discard;'}
+        diffuseColor.rgb = vPart.rgb;`);
+  };
+  return mat;
+}
+muscles.material = makeMuscleMat('solid');
+muscles.renderOrder = 1;
+const musclesGhost = new THREE.Mesh(muscles.geometry, makeMuscleMat('ghost'));
+musclesGhost.position.copy(muscles.position);
+musclesGhost.quaternion.copy(muscles.quaternion);
+musclesGhost.scale.copy(muscles.scale);
+musclesGhost.visible = false;
+musclesGhost.renderOrder = 2;
+root.add(musclesGhost);
+
+const safetyParts = safety.userData.parts;
+const safetyById = new Map(manifest.safetyStructures.map(s => [s.id, s]));
+const safetyState = new Uint8Array(safetyParts.length * 4);
+const safetyTex = new THREE.DataTexture(safetyState, safetyParts.length, 1, THREE.RGBAFormat);
+const SAFETY_COLORS = {
+  artery: new THREE.Color('#dc2626'), vein: new THREE.Color('#2563eb'),
+  nerve: new THREE.Color('#eab308'), organ: new THREE.Color('#ea580c'),
+};
+const safetyMat = new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.05, side: THREE.DoubleSide });
+safetyMat.onBeforeCompile = (sh) => {
+  sh.uniforms.uState = { value: safetyTex };
+  sh.vertexShader = sh.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute float _part;\nuniform sampler2D uState;\nvarying vec4 vPart;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPart = texelFetch(uState, ivec2(int(_part + 0.5), 0), 0);');
+  sh.fragmentShader = sh.fragmentShader
+    .replace('#include <common>', '#include <common>\nvarying vec4 vPart;')
+    .replace('#include <color_fragment>', `#include <color_fragment>
+      if (vPart.a < 0.5) discard;
+      diffuseColor.rgb = vPart.rgb;`);
+};
+safety.material = safetyMat;
+safety.visible = false;
+safety.renderOrder = 1;
+
+scene.add(root);
+
+// Lookup map: meshId -> core muscle entry
+const coreByMeshId = new Map();
+for (const [regKey, reg] of Object.entries(manifest.coreRegions)) {
+  for (const m of reg.muscles) {
+    for (const id of [...m.meshes.L, ...m.meshes.R]) coreByMeshId.set(id, { ...m, regionKey: regKey });
+  }
+}
+
+const fullBox = new THREE.Box3().setFromObject(skin);
+const fullCenter = fullBox.getCenter(new THREE.Vector3());
+
+let activeRegion = 'neck_shoulder';
+let activeSide = 'R';
+let activeCoreMuscle = null;
+let activeSingleMeshId = null;
+let lastPickMs = 0;
+
+function updateSafetyVisual(ids) {
+  const showAll = document.getElementById('chkAllSafety').checked;
+  const allowOnFocus = document.getElementById('chkSafety').checked;
+  const set = new Set(ids || []);
+  let any = false;
+  for (let i = 0; i < safetyParts.length; i++) {
+    const c = SAFETY_COLORS[safetyParts[i].kind] || SAFETY_COLORS.artery;
+    const on = showAll || (allowOnFocus && set.has(safetyParts[i].id));
+    if (on) any = true;
+    safetyState[i * 4] = c.r * 255;
+    safetyState[i * 4 + 1] = c.g * 255;
+    safetyState[i * 4 + 2] = c.b * 255;
+    safetyState[i * 4 + 3] = on ? 255 : 0;
+  }
+  safetyTex.needsUpdate = true;
+  safety.visible = any;
+}
+
+function paintMuscles(focusIds) {
+  const hasFocus = focusIds && focusIds.length > 0;
+  const set = new Set(focusIds || []);
+  const base = new THREE.Color('#b66a62');
+  const hi = new THREE.Color('#0ea5a4');
+  const ghost = new THREE.Color('#a8847e');
+  for (let i = 0; i < muscleParts.length; i++) {
+    const isHit = hasFocus && set.has(muscleParts[i].id);
+    const c = hasFocus ? (isHit ? hi : ghost) : base;
+    muscleState[i * 4] = c.r * 255;
+    muscleState[i * 4 + 1] = c.g * 255;
+    muscleState[i * 4 + 2] = c.b * 255;
+    muscleState[i * 4 + 3] = !hasFocus || isHit ? 255 : 128;
+  }
+  muscleTex.needsUpdate = true;
+  musclesGhost.visible = hasFocus;
+}
+
+function setCameraView(which, target = fullCenter, dist = 3.2) {
+  const dirs = {
+    back:  new THREE.Vector3(0, 0.08, -1),
+    front: new THREE.Vector3(0, 0.08,  1),
+    right: new THREE.Vector3(-1, 0.06, 0.25),
+    left:  new THREE.Vector3(1, 0.06, 0.25),
+  };
+  controls.target.copy(target);
+  camera.position.copy(target).addScaledVector((dirs[which] || dirs.back).normalize(), dist);
+  controls.update();
+}
+
+function focusCoreMuscle(m, moveCamera = true) {
+  activeCoreMuscle = m;
+  activeSingleMeshId = null;
+  const sides = activeSide === 'B' ? ['R', 'L'] : [activeSide];
+  const meshIds = sides.flatMap(s => m.meshes[s]);
+  const safetyIds = [...new Set([...sides.flatMap(s => m.safetyAvoidIds[s] || []), ...(m.safetyAvoidIds.M || [])])];
+
+  paintMuscles(meshIds);
+  updateSafetyVisual(safetyIds);
+
+  const sideLabel = activeSide === 'B' ? '雙側' : activeSide === 'R' ? '右側' : '左側';
+  const layerLabel = { superficial: '表層', intermediate: '中層', deep: '深層（自動透視周邊）' }[m.layer] || '';
+  selNameEl.textContent = `${m.nameZh}（${sideLabel}）`;
+  selSubEl.textContent = `${m.nameEn} · ${layerLabel}`;
+
+  if (safetyIds.length > 0) {
+    const notes = [...new Set(safetyIds.map(id => safetyById.get(id)?.avoidNoteZh).filter(Boolean))];
+    safetyNoteEl.textContent = `敏感避開區：${notes.slice(0, 3).join('；')}`;
+    safetyNoteEl.classList.add('show');
+  } else {
+    safetyNoteEl.classList.remove('show');
+  }
+
+  if (moveCamera) {
+    const box = new THREE.Box3();
+    for (const s of sides) {
+      const b = m.bounds[s];
+      if (b) { box.expandByPoint(new THREE.Vector3(...b.min)); box.expandByPoint(new THREE.Vector3(...b.max)); }
+    }
+    const center = box.getCenter(new THREE.Vector3());
+    const size = box.getSize(new THREE.Vector3());
+    const dist = Math.max(0.48, Math.min(1.25, Math.max(size.x, size.y, size.z) * 3.1));
+    let view = 'back';
+    if (activeRegion === 'tmj' || m.muscleId === 'm-scm' || m.muscleId === 'm-scalenes') {
+      view = activeSide === 'L' ? 'left' : 'right';
+    } else if (['m-pectoralis-major','m-pectoralis-minor','m-rectus-abdominis','m-external-oblique','m-internal-oblique','m-transversus-abdominis','m-psoas-major','m-iliacus','m-pectineus','m-rectus-femoris'].includes(m.muscleId)) {
+      view = 'front';
+    }
+    setCameraView(view, center, dist);
+  }
+  renderMuscleChips();
+}
+
+function resetFullBody(view = 'back') {
+  activeCoreMuscle = null;
+  activeSingleMeshId = null;
+  paintMuscles([]);
+  updateSafetyVisual([]);
+  selNameEl.textContent = '全身檢視（點選 3D 肌肉或下方清單）';
+  selSubEl.textContent = '4 層結構：半透明外皮 + 骨骼 + 431 肌肉 + 52 安全結構';
+  safetyNoteEl.classList.remove('show');
+  setCameraView(view, fullCenter, 3.25);
+  renderMuscleChips();
+}
+
+// Region tabs & muscle chips
+const tabsEl = document.getElementById('regionTabs');
+const listEl = document.getElementById('muscleList');
+
+function renderTabs() {
+  tabsEl.innerHTML = '';
+  for (const [key, reg] of Object.entries(manifest.coreRegions)) {
+    const btn = document.createElement('button');
+    btn.textContent = `${reg.nameZh} (${reg.muscles.length})`;
+    if (key === activeRegion) btn.classList.add('active');
+    btn.onclick = () => { activeRegion = key; renderTabs(); renderMuscleChips(); };
+    tabsEl.appendChild(btn);
+  }
+}
+
+function renderMuscleChips() {
+  listEl.innerHTML = '';
+  for (const m of manifest.coreRegions[activeRegion].muscles) {
+    const btn = document.createElement('button');
+    btn.className = 'chip' + (m.layer === 'deep' ? ' deep' : '') + (activeCoreMuscle?.muscleId === m.muscleId ? ' active' : '');
+    btn.textContent = m.nameZh;
+    btn.onclick = () => focusCoreMuscle(m, true);
+    listEl.appendChild(btn);
+  }
+}
+
+// Controls
+document.querySelectorAll('[data-view]').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('[data-view]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const dist = camera.position.distanceTo(controls.target);
+    setCameraView(btn.dataset.view, controls.target.clone(), dist);
+  };
+});
+document.querySelectorAll('[data-side]').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('[data-side]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    activeSide = btn.dataset.side;
+    if (activeCoreMuscle) focusCoreMuscle(activeCoreMuscle, true);
+  };
+});
+document.getElementById('btnReset').onclick = () => resetFullBody('back');
+document.getElementById('skinAlpha').oninput = (e) => {
+  const v = +e.target.value / 100;
+  const isSolid = v >= 0.96;
+  skin.material.opacity = v;
+  skin.material.depthWrite = isSolid;
+  skin.material.transparent = !isSolid;
+  skin.material.needsUpdate = true;
+  skin.visible = v > 0.005;
+};
+document.getElementById('chkBones').onchange = (e) => { bones.visible = e.target.checked; };
+document.getElementById('chkSafety').onchange = () => {
+  if (activeCoreMuscle) focusCoreMuscle(activeCoreMuscle, false);
+  else updateSafetyVisual([]);
+};
+document.getElementById('chkAllSafety').onchange = () => {
+  if (activeCoreMuscle) focusCoreMuscle(activeCoreMuscle, false);
+  else updateSafetyVisual([]);
+};
+
+// Tap-to-pick with three-mesh-bvh
+const raycaster = new THREE.Raycaster();
+raycaster.firstHitOnly = true;
+const ndc = new THREE.Vector2();
+let down = null;
+renderer.domElement.addEventListener('pointerdown', (e) => { if (e.isPrimary) down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (!down) return;
+  const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+  const dt = performance.now() - down.t;
+  down = null;
+  if (moved > 8 || dt > 450) return;
+
+  const rect = renderer.domElement.getBoundingClientRect();
+  ndc.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  const tp = performance.now();
+  const hits = raycaster.intersectObjects([muscles, bones], false);
+  lastPickMs = +(performance.now() - tp).toFixed(2);
+  if (!hits.length) return;
+  const h = hits[0];
+  if (h.object === muscles) {
+    const idx = muscles.geometry.getAttribute('_part').getX(h.face.a);
+    const part = muscleParts[idx];
+    const core = coreByMeshId.get(part.id);
+    if (core) {
+      activeRegion = core.regionKey;
+      if (part.side === 'L' || part.side === 'R') {
+        activeSide = part.side;
+        document.querySelectorAll('[data-side]').forEach(b => b.classList.toggle('active', b.dataset.side === activeSide));
+      }
+      renderTabs();
+      focusCoreMuscle(core, false);
+    } else {
+      activeCoreMuscle = null;
+      activeSingleMeshId = part.id;
+      paintMuscles([part.id]);
+      updateSafetyVisual([]);
+      selNameEl.textContent = `${part.name}（${part.side === 'L' ? '左' : part.side === 'R' ? '右' : '中'}）`;
+      selSubEl.textContent = `非核心區肌肉 · ID: ${part.id}`;
+      safetyNoteEl.classList.remove('show');
+      renderMuscleChips();
+    }
+  } else if (h.object === bones) {
+    const idx = bones.geometry.getAttribute('_part').getX(h.face.a);
+    const part = bones.userData.parts[idx];
+    selNameEl.textContent = `骨骼：${part.name}`;
+    selSubEl.textContent = `骨性標記參考 · ID: ${part.id}`;
+  }
+});
+
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  // Offset body slightly upward on mobile portrait so it sits cleanly above the bottom sheet
+  if (w < 900) {
+    camera.setViewOffset(w, h, 0, h * 0.14, w, h);
+  } else {
+    camera.clearViewOffset();
+  }
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+
+renderTabs();
+resetFullBody('back');
+loadingEl.style.display = 'none';
+
+let frames = 0, fpsT = performance.now();
+renderer.setAnimationLoop(() => {
+  controls.update();
+  renderer.render(scene, camera);
+  frames++;
+  const now = performance.now();
+  if (now - fpsT > 800) {
+    const fps = Math.round(frames * 1000 / (now - fpsT));
+    frames = 0; fpsT = now;
+    perfStatsEl.textContent = `解碼 ${decodeMs}ms · BVH ${bvhMs}ms · 點擊 ${lastPickMs}ms · ${renderer.info.render.calls} draws · ${fps} fps`;
+  }
+});
+</script>
+</body>
+</html>

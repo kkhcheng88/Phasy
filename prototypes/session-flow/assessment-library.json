@@ -1,0 +1,51 @@
+{
+  "version": "2026-11-11",
+  "purpose": "Assessment-only additions. Palpation areas are not diagnosed Trigger points or verified 3D atlas coordinates. No treatment dose is inferred from examination protocols.",
+  "sources": {
+    "dctmd": { "title": "DC/TMD Clinical Examination Protocol (2014), muscle palpation and familiar/referred pain", "url": "https://dentistry.uiowa.edu/sites/dentistry.uiowa.edu/files/2026-05/DC-TMD-Protocol-2014_01_06.pdf" },
+    "nidcr": { "title": "NIDCR: TMD, symptoms and examination (reviewed September 2026)", "url": "https://www.nidcr.nih.gov/health-info/tmd" },
+    "lumbar2016": { "title": "The immediate effect of multiple mechanical impulses on lumbar latent trigger points (2016), examination methods", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC4931704/" },
+    "ql2022": { "title": "Sirh et al. (2022), quadratus lumborum landmarks and palpation; anatomy only, no invasive procedure imported", "url": "https://www.frontiersin.org/journals/pain-research/articles/10.3389/fpain.2022.997645/full" }
+  },
+  "joints": [{
+    "id": "j-tmj", "nameZh": "顳顎關節", "nameEn": "temporomandibular joint", "region": "tmj", "isJoint": true,
+    "meshes": ["j-tmj-R", "j-tmj-L"],
+    "action": "位於耳前，下顎開合時可感到它活動。把關節本身的感覺與咬肌、顳肌的感覺分開記錄。",
+    "movement": { "name": "下顎主動開合觀察", "how": "坐直，指腹輕放耳前，自己慢慢張口及合口。記錄哪裏痛、有沒有卡住、活動受限，或伴隨疼痛的聲響；不要由幫手推開或扳動下顎。", "source": "nidcr" },
+    "sites": [{ "id": "p-tmj-lateral", "kind": "joint-palpation", "name": "耳前關節外側輕觸", "landmark": "耳孔前方的關節外側。先輕放指腹，讓受助者自己小幅張口、合口，以感覺下顎的活動來認位；不把手指伸入耳道。", "position": "坐着，頭部有承托，牙齒分開，下顎放鬆。", "method": "只在皮膚外面輕觸，分左右記錄局部是否痛、是否重現平時那種痛，以及感覺有沒有傳到別處。不深壓，也不作關節推動。", "pressure": "輕觸記錄。DC/TMD 關節外側的檢查力度與咀嚼肌不同，不能套用肩背的力度；本版不據此作診斷。", "alone": true, "source": "dctmd" }]
+  }],
+  "muscles": [
+    {
+      "id": "m-masseter", "nameZh": "咬肌", "nameEn": "masseter", "region": "tmj",
+      "meshes": ["FMA49001", "FMA49002", "FMA49004", "FMA49005"],
+      "action": "參與閉口及咀嚼。先觀察張口、咀嚼或咬緊時，不適會怎樣改變。",
+      "movement": { "name": "張口與合口觀察", "how": "坐直，讓牙齒分開，自己慢慢張口至舒服的範圍，再合口。記下哪裏痛、是否卡住，以及有沒有伴隨疼痛的聲響。不由幫手推開下顎。", "source": "nidcr" },
+      "sites": [{ "id": "p-masseter-body", "kind": "palpation-area", "name": "咬肌外側觸壓區", "landmark": "面頰外側，顴骨下方至下顎角之間的肌肉。先輕輕咬合以認出肌肉，再把牙齒分開、完全放鬆。只從口外觸壓。", "position": "坐着，頭部有承托，下顎放鬆。", "method": "以指腹從口外逐小區輕觸，再問受助者：這是不是平時那種痛？只在手指下，還是傳到別處？記錄實際使用的力度。", "pressure": "本版採輕觸記錄，不套用肩背的公斤級力度。DC/TMD 原標準檢查使用經校準的 1 公斤、2 秒或 5 秒；這個簡化記錄不等同該診斷程序。", "alone": true, "referral": "由受助者標示實際感覺的位置，不預先判定牙痛或耳痛來源。", "source": "dctmd" }]
+    },
+    {
+      "id": "m-temporalis", "nameZh": "顳肌", "nameEn": "temporalis", "region": "tmj",
+      "meshes": ["FMA49007", "FMA49008"],
+      "action": "參與閉口。把太陽穴不適與咀嚼、咬緊及張口時的變化一起記錄。",
+      "movement": { "name": "張口與合口觀察", "how": "自己慢慢張口至舒服的範圍，再合口。記下太陽穴、面頰或耳前的感覺，以及有沒有卡住；不強行張大。", "source": "nidcr" },
+      "sites": [{ "id": "p-temporalis-external", "kind": "palpation-area", "name": "顳肌外側觸壓區", "landmark": "太陽穴一帶的扇形肌肉，在顴骨弓上方。先輕輕咬合認位，再讓牙齒分開、肌肉放鬆。", "position": "坐着，頭部有承托，下顎放鬆。", "method": "用指腹從皮膚外面，逐小區輕觸前、中、後段。每次詢問是否重現平時那種痛，並記錄痛有沒有走出按壓範圍。", "pressure": "輕觸，記錄實際力度；不套用肩背的力度。這是簡化觀察，不作 DC/TMD 診斷。", "alone": true, "referral": "在圖上及文字中記錄受助者報告的位置。", "source": "dctmd" }]
+    },
+    {
+      "id": "m-iliocostalis-lumborum", "nameZh": "腰髂肋肌", "nameEn": "iliocostalis lumborum", "region": "low-back",
+      "meshes": ["FJ1527", "FJ1527M"],
+      "action": "屬下背伸肌群。先記錄站立、彎腰或轉身等原來會引起不適的動作，再比較局部觸壓。",
+      "sites": [{ "id": "p-iliocostalis-lumbar", "kind": "trigger-point-search", "name": "下背伸肌激痛點搜尋區", "landmark": "下背脊骨兩旁、髂嵴與最下方肋骨之間的肌肉帶。先認清脊骨和骨盆上緣，指腹放在肌肉上，不壓骨頭。", "position": "俯臥，腰背放鬆；以受助者舒服的姿勢為準。", "method": "幫手以指腹輕輕橫過肌肉帶，尋找較敏感的小區，逐處詢問是否重現平時那種痛。記錄確切位置及力度，不能只因按到痛就判定是激痛點。", "pressure": "由輕觸開始；本來源沒有可直接套用到家用檢查的標準公斤值。把實際力度寫下，再檢查時維持相同做法。", "alone": false, "referral": "由受助者標記實際牽涉位置；不從按壓分數推斷病因。", "source": "lumbar2016" }]
+    },
+    {
+      "id": "m-longissimus-thoracis", "nameZh": "胸最長肌（下背段）", "nameEn": "longissimus thoracis", "region": "low-back",
+      "meshes": ["FJ1535", "FJ1535M"],
+      "action": "屬脊骨兩旁的伸肌群。記錄動作與觸壓的反應；表面觸壓不能精確分開所有深層肌肉。",
+      "sites": [{ "id": "p-longissimus-lumbar", "kind": "trigger-point-search", "name": "脊骨旁下背搜尋區", "landmark": "髂嵴與最下方肋骨之間，脊骨兩旁的縱向肌肉帶。指腹停在軟組織上，不壓中線骨頭。", "position": "俯臥，腰背放鬆。", "method": "幫手用輕力橫過肌肉帶，找出受助者較敏感的位置，詢問是否重現平時那種痛，以及有沒有傳到其他地方。", "pressure": "記錄實際力度，再檢查時保持相同；不以加力追求較高痛分。", "alone": false, "referral": "記錄實際報告的位置。", "source": "lumbar2016" }]
+    },
+    {
+      "id": "m-quadratus-lumborum", "nameZh": "腰方肌", "nameEn": "quadratus lumborum", "region": "low-back",
+      "meshes": ["FMA22348", "FMA22349"],
+      "action": "位於腰側較深處，介乎髂嵴、腰椎及第十二肋骨之間。可剝層查看它與表層肌肉的位置關係。",
+      "sites": [{ "id": "p-ql-lateral-area", "kind": "palpation-area", "name": "腰側位置與表面感覺比較", "landmark": "腰側最下方肋骨與骨盆上緣之間。腰方肌較深；表面痛點不等同已定位腰方肌。", "position": "側臥，要觀察的一邊向上，腰背有承托。", "method": "先按骨性標誌認位，僅記錄表面輕觸的感覺及原有動作的不適。不要向腹部深壓，也不把深層痛點當作已確認。", "pressure": "只比較表面輕觸，不引導深壓。", "alone": true, "referral": "記錄受助者實際報告的位置。", "source": "ql2022" }]
+    }
+  ]
+}

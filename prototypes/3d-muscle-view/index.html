@@ -49,6 +49,14 @@
   .meta a, .credit a { color: inherit; }
   .meta { font-size: 11px; font-variant-numeric: tabular-nums; }
   #loading { position: fixed; inset: 0; display: grid; place-items: center; color: var(--muted); pointer-events: none; }
+  .embedded .legend, .embedded .info, .embedded .meta { display: none; }
+  .embedded .top { justify-content: flex-end; left: 8px; right: 8px; }
+  .embedded .views { flex-wrap: wrap; justify-content: flex-end; }
+  .embedded .bottom { left: 8px; right: 8px; }
+  .embedded .credit { font-size: 9px; }
+  .embedded.workspace .info { display: block; padding: 6px 10px; }
+  .workspace .info > :not(.depth), .workspace .info .depth + * { display: none; }
+  .workspace .depth { margin: 0; }
 </style>
 <div id="stage"></div>
 <div id="loading">載入肌肉模型中… <span id="pct"></span></div>
@@ -63,6 +71,7 @@
   <div class="views">
     <button id="front">正面</button>
     <button id="back">背面</button>
+    <button id="context" hidden>顯示周邊肌肉</button>
   </div>
 </div>
 
@@ -84,8 +93,8 @@
 
 <script type="importmap">
 { "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/"
+  "three": "./vendor/three/build/three.module.js",
+  "three/addons/": "./vendor/three/examples/jsm/"
 } }
 </script>
 <script type="module">
@@ -115,6 +124,17 @@ const DEMO_STATUS = {
 const SIDE = { L: '左側', R: '右側', M: '中線' };
 const UNCHECKED = new THREE.Color('#b8b2ac'), SELECTED = new THREE.Color('#06b6d4');
 let lowMode = location.hash !== '#high';
+// Embedded teaching mode has no demonstration Tenderness scores and accepts mesh ids only.
+const embedded = new URLSearchParams(location.search).get('embed') === '1';
+const workspace = new URLSearchParams(location.search).get('workspace') === '1';
+let memberScores = {};
+const focusIds = new Set((new URLSearchParams(location.search).get('targets') ?? '').split(',').filter(Boolean).slice(0, 40));
+let isolateTargets = !workspace;
+if (embedded) {
+  document.documentElement.classList.add('embedded');
+  document.getElementById('context').hidden = false;
+  if (workspace) document.documentElement.classList.add('workspace');
+}
 
 function scoreColor(s) { // 0 green -> 5 yellow -> 10 red
   const g = new THREE.Color('#22c55e'), y = new THREE.Color('#facc15'), r = new THREE.Color('#dc2626');
@@ -138,13 +158,13 @@ controls.minDistance = 0.3; controls.maxDistance = 6;
 // --- per-part state texture: RGB = colour, A = 255 normal / 128 suspected (hatched) / 0 hidden ---
 let parts = [], stateTex, stateData, muscles, bones, selected = -1;
 const hidden = new Set(), peeled = new Set(); // hidden: by the user one by one; peeled: by the layer slider
-const isHidden = (i) => hidden.has(i) || peeled.has(i);
+const isHidden = (i) => hidden.has(i) || peeled.has(i) || (embedded && isolateTargets && focusIds.size > 0 && !focusIds.has(parts[i].id));
 const uniforms = { partState: { value: null }, pxRatio: { value: renderer.getPixelRatio() } };
 
-function statusOf(i) { return DEMO_STATUS[parts[i].id]; }
+function statusOf(i) { return workspace ? memberScores[parts[i].id] : embedded ? undefined : DEMO_STATUS[parts[i].id]; }
 function paint(i) {
   const st = statusOf(i);
-  const c = i === selected ? SELECTED : typeof st === 'number' ? scoreColor(st) : UNCHECKED;
+  const c = i === selected || (embedded && !workspace && focusIds.has(parts[i].id)) ? SELECTED : typeof st === 'number' ? scoreColor(st) : UNCHECKED;
   const o = i * 4;
   stateData[o] = c.r * 255; stateData[o + 1] = c.g * 255; stateData[o + 2] = c.b * 255;
   stateData[o + 3] = isHidden(i) ? 0 : (st === 'S' && i !== selected) ? 128 : 255;
@@ -200,18 +220,19 @@ loader.load(lowMode ? 'body-low.wasm' : 'body.wasm', (gltf) => {
   bodyHeight = box.max.y - box.min.y;
   setView('back');
   select(-1);
+  if (embedded) focusMuscles([...focusIds]);
   loadingEl.hidden = true;
   const tris = (muscles.geometry.index.count + bones.geometry.index.count) / 3;
   window.__stats = { parts: parts.length, triangles: tris, muscleTriangles: muscles.geometry.index.count / 3, loadMsSinceNavigation: Math.round(performance.now()) };
-  requestAnimationFrame(() => requestAnimationFrame(() => { window.__stats.drawCalls = lastCalls; window.__ready = true; }));
+  requestAnimationFrame(() => requestAnimationFrame(() => { window.__stats.drawCalls = lastCalls; window.__ready = true; workspaceReady(); }));
 }, (e) => { if (e.total) document.getElementById('pct').textContent = Math.round(e.loaded / e.total * 100) + '%'; },
 (err) => { loadingEl.textContent = '載入失敗：' + err.message; });
 }
 load();
 
-let bodyHeight = 1.8, frac = 1;
+let bodyHeight = 1.8, bodyWidth = 0.5, frac = 1;
 function frame() { // centre the body in the free band between the top bar and the bottom panel
-  const w = innerWidth, h = innerHeight, top = 16;
+  const w = innerWidth, h = innerHeight, top = embedded ? 56 : 16;
   const bottom = document.querySelector('.bottom').getBoundingClientRect().top - 6;
   const avail = Math.max(120, bottom - top);
   frac = avail / h;
@@ -221,18 +242,53 @@ function frame() { // centre the body in the free band between the top bar and t
 }
 function setView(which) {
   const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-  const dist = Math.max(bodyHeight * 1.04 / 2 / t / frac, 0.5 / (t * camera.aspect));
-  const dir = which === 'front' ? new THREE.Vector3(0, 0.12, 1) : new THREE.Vector3(0, 0.12, -1);
+  const dist = Math.max(bodyHeight * 1.04 / 2 / t / frac, bodyWidth / (t * camera.aspect));
+  // BodyParts3D's anatomical right lies on the negative X side.
+  const dir = which === 'right' ? new THREE.Vector3(-1, 0.08, 0.25) : which === 'left' ? new THREE.Vector3(1, 0.08, 0.25) : which === 'front' ? new THREE.Vector3(0, 0.12, 1) : new THREE.Vector3(0, 0.12, -1);
   camera.position.copy(controls.target).addScaledVector(dir.normalize(), dist);
   controls.update();
 }
 document.getElementById('front').onclick = () => setView('front');
 document.getElementById('back').onclick = () => setView('back');
 
+// Focus bounds come from the existing muscle geometry, never an inferred Trigger point.
+function focusMuscles(ids) {
+  if (!muscles) return;
+  const known = new Set(parts.map(p => p.id));
+  const requested = ids.filter(id => typeof id === 'string').slice(0, 40);
+  focusIds.clear(); requested.filter(id => known.has(id)).forEach(id => focusIds.add(id));
+  hidden.clear(); peeled.clear(); selected = -1;
+  depthEl.value = 0; depthVal.textContent = '全部顯示';
+  repaint();
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3(), vertex = new THREE.Vector3();
+  const position = muscles.geometry.getAttribute('position'), part = muscles.geometry.getAttribute('_part');
+  for (let i = 0; i < position.count; i++) {
+    if (focusIds.has(parts[part.getX(i)]?.id)) box.expandByPoint(vertex.fromBufferAttribute(position, i).applyMatrix4(muscles.matrixWorld));
+  }
+  if (box.isEmpty()) box.setFromObject(root);
+  box.getCenter(controls.target);
+  bodyHeight = Math.max(box.max.y - box.min.y, workspace ? 0.18 : 0.35) * (workspace ? 1.05 : 1.4);
+  bodyWidth = workspace ? Math.max(box.max.x - box.min.x, box.max.z - box.min.z, 0.12) * 0.7 : 0.5;
+  frame(); setView('back');
+  window.__teaching = { ids: [...focusIds], missing: requested.filter(id => !known.has(id)), isolated: isolateTargets };
+  parent.postMessage({ type: 'phasy:focused', ...window.__teaching }, location.origin);
+}
+document.getElementById('context').onclick = () => {
+  isolateTargets = !isolateTargets;
+  document.getElementById('context').textContent = isolateTargets ? '顯示周邊肌肉' : '只看本項肌肉';
+  if (window.__teaching) window.__teaching.isolated = isolateTargets;
+  repaint();
+};
+addEventListener('message', event => {
+  if (!embedded || event.origin !== location.origin || event.source !== parent || event.data?.type !== 'phasy:focus' || !Array.isArray(event.data.ids)) return;
+  focusMuscles(event.data.ids);
+});
+
 // --- select ---
 const nameEl = document.getElementById('name'), subEl = document.getElementById('sub'), statusEl = document.getElementById('status');
 const hideBtn = document.getElementById('hide');
-function select(i) {
+function select(i, position = null) {
   const prev = selected; selected = i;
   if (prev >= 0) paint(prev);
   if (i >= 0) paint(i);
@@ -240,6 +296,7 @@ function select(i) {
   hideBtn.disabled = i < 0;
   if (i < 0) { nameEl.textContent = '點一下肌肉'; subEl.textContent = '查看名稱、左右側及肌肉狀態。'; statusEl.hidden = true; return; }
   const p = parts[i], st = statusOf(i);
+  if (workspace) parent.postMessage({ type: 'phasy:workspace-selected', part: { ...p, position } }, location.origin);
   nameEl.textContent = p.name.charAt(0).toUpperCase() + p.name.slice(1);
   subEl.textContent = SIDE[p.side] + ' · ' + p.id;
   statusEl.hidden = false;
@@ -254,7 +311,9 @@ window.debugSelect = (id) => {
 };
 
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+let pickedPosition = null;
 function pick(x, y) {
+  pickedPosition = null;
   const r = renderer.domElement.getBoundingClientRect();
   ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(ndc, camera);
@@ -263,9 +322,12 @@ function pick(x, y) {
   window.__stats.lastPickMs = Math.round(performance.now() - t);
   const part = muscles.geometry.getAttribute('_part');
   for (const h of hits) {
-    if (h.object === bones) return -1; // a bone is in front
+    if (h.object === bones) {
+      if (workspace) parent.postMessage({ type:'phasy:workspace-bone-point', position:h.point.toArray() }, location.origin);
+      return -1; // a bone is in front; joint marking is handled separately by the parent
+    }
     const i = part.getX(h.face.a);
-    if (!isHidden(i)) return i;
+    if (!isHidden(i)) { pickedPosition = h.point.toArray(); return i; }
   }
   return -1;
 }
@@ -275,7 +337,44 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   if (!down || !muscles) return;
   const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y), dt = performance.now() - down.t;
   down = null;
-  if (moved < 8 && dt < 500) select(pick(e.clientX, e.clientY));
+  if (moved < 8 && dt < 500) { const index = pick(e.clientX, e.clientY); select(index, pickedPosition); }
+});
+
+// Body-workspace interface: model ids, actual Member observations and user-placed points only.
+// No Library point is projected from a muscle centroid or guessed here.
+const observationMarkers = new THREE.Group(); scene.add(observationMarkers);
+function workspaceReady() {
+  if (workspace && window.__ready) parent.postMessage({ type:'phasy:workspace-ready', parts:parts.map(p => ({ id:p.id, name:p.name, side:p.side })) }, location.origin);
+}
+function updateObservationMarkers(markers) {
+  for (const child of [...observationMarkers.children]) { observationMarkers.remove(child); child.geometry.dispose(); child.material.dispose(); }
+  for (const marker of markers.slice(-300)) {
+    if (!Array.isArray(marker.position) || marker.position.length !== 3 || !marker.position.every(n => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) < 5)) continue;
+    if (!parts.some(p => p.id === marker.meshId) && !['j-tmj-R','j-tmj-L'].includes(marker.meshId)) continue;
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(marker.referral ? 0.005 : 0.007, 12, 8), new THREE.MeshBasicMaterial({ color:marker.referral ? '#7c3aed' : scoreColor(marker.score), depthTest:true }));
+    dot.position.fromArray(marker.position); observationMarkers.add(dot);
+  }
+}
+addEventListener('message', event => {
+  if (!workspace || event.source !== parent || event.origin !== location.origin || !event.data) return;
+  const data = event.data;
+  if (data.type === 'phasy:workspace-handshake') return workspaceReady();
+  if (!muscles) return;
+  if (data.type === 'phasy:workspace-state') {
+    memberScores = {};
+    for (const [id, score] of Object.entries(data.scores ?? {})) if (Number.isFinite(score) && score >= 0 && score <= 10 && parts.some(p => p.id === id)) memberScores[id] = score;
+    repaint(); updateObservationMarkers(Array.isArray(data.markers) ? data.markers : []);
+    window.__memberScores = { ...memberScores };
+  }
+  if (data.type === 'phasy:workspace-focus' && Array.isArray(data.ids)) {
+    isolateTargets = false; focusMuscles(data.ids); setView(['right','left'].includes(data.view) ? data.view : 'back');
+  }
+  if (data.type === 'phasy:workspace-select') {
+    const index = parts.findIndex(p => p.id === data.id); if (index < 0) return;
+    isolateTargets = true; focusMuscles([data.id]);
+    setView(/masseter|temporalis/.test(parts[index].name) ? (parts[index].side === 'R' ? 'right' : 'left') : 'back'); select(index);
+  }
+  document.getElementById('context').textContent = isolateTargets ? '顯示周邊肌肉' : '只看本項肌肉';
 });
 
 // --- hide / show / peel ---

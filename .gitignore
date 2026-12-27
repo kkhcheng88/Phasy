@@ -4,7 +4,11 @@ node_modules/
 __pycache__/
 *.pyc
 
-# Files over GitHub's 100 MB limit
+# Files over GitHub's 100 MB limit or large raw build intermediates
 .scratch/phasy/data/z-anatomy/Z-Anatomy/Startup.blend
+.scratch/phasy/data/z-anatomy/build/za_extracted.bin
 .scratch/phasy/data/bodyparts3d/isa_BP3D_4.0_obj_99.zip
 .scratch/phasy/data/bodyparts3d-3.0/BodyParts3D_3.0_obj_99.zip
+
+# Local Session data and generated mock logs
+.scratch/phasy/session-logs/

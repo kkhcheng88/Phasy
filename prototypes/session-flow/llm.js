@@ -25,7 +25,10 @@ const SETTINGS_KEY = 'phasy.settings';
 export const DEFAULTS = { base: 'https://api.deepseek.com', model: 'deepseek-flash', effort: 'none', key: '' };
 export const getSettings = () => ({ ...DEFAULTS, ...load(SETTINGS_KEY, {}) });
 export const setSettings = s => save(SETTINGS_KEY, s);
-export const enabled = () => !!String(getSettings().key || '').trim();
+// MVP1 is the default, even on a phone that already has an API key saved.
+// The MVP2 experiment requires a deliberate route opt-in; every transport uses this gate.
+export const llmMode = new URLSearchParams(location.search).get('mvp') === '2';
+export const enabled = () => llmMode && !!String(getSettings().key || '').trim();
 
 // ---------- prompts
 
@@ -102,6 +105,7 @@ let current = null; // controller of the call in flight
 export function abort() { current?.abort('user'); }
 
 async function post(task, attempt, body) {
+  if (!enabled()) return { status: 0, error: 'LLM is disabled in this mode', ms: 0 };
   const s = getSettings();
   const url = String(s.base).trim().replace(/\/+$/, '') + '/chat/completions';
   const entry = { task, attempt, at: new Date().toISOString(), request: { url, ...body }, status: 0, ms: 0 };
@@ -269,6 +273,7 @@ export async function summary(data) {
 
 // Settings screen 「測試連線」: one tiny call, answered in plain words.
 export async function testConnection() {
+  if (!llmMode) return 'MVP1 使用固定規則，不會呼叫 AI。';
   const s = getSettings();
   if (!enabled()) return '請先輸入 API 金鑰。';
   if (!/^https?:\/\/\S+$/i.test(String(s.base).trim())) return '端點網址要以 https:// 開頭。';

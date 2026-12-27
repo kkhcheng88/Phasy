@@ -2,6 +2,18 @@
 
 Label: wayfinder:map
 
+## Implementation update — 2026-11-11
+
+The owner requested **MVP1 without any LLM invocation, followed by MVP2 with LLM**.
+That phase split supersedes this map's original timing and full-build exclusion;
+the older decisions below remain the design record. See
+[the MVP plan](../../docs/mvp-plan.md) and [run instructions](../../README.md).
+MVP1 reuses the Session prototype with explicit Library choices, deterministic
+rules, local records and backup export. The LLM experiment is opt-in at `?mvp=2`.
+Ticket 13 now has three teaching layouts, pending real-phone and owner/wife review.
+[GitHub research](research/github-similar-projects.md) compares eight related projects;
+no inspected repository replaces the existing workflow.
+
 ## Destination
 
 A v1 spec for Phasy — a personal self-care physiotherapy web app for the owner and his wife (later a small Circle) — plus three prototypes they have both tried: the interactive 3D muscle view, the guided Session flow, and camera positioning. Building the full v1 starts after this map.

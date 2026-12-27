@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="zh-HK">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%230d9488'/></svg>">
+<title>Phasy v2 — 3D 互動試玩</title>
+<style>
+  :root {
+    --bg1: #eef2f6; --bg2: #d6dfe8; --ink: #0f172a; --muted: #475569;
+    --card: rgba(255,255,255,0.94); --line: #cbd5e1;
+    --teal: #0d9488; --teal-soft: #ccfbf1;
+    --coral: #e11d48; --amber: #d97706; --amber-soft: #fef3c7;
+    --danger: #dc2626; --danger-soft: #fef2f2;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: radial-gradient(120% 85% at 50% 25%, var(--bg1), var(--bg2));
+    color: var(--ink);
+    font: 14px/1.4 "Noto Sans HK", "PingFang HK", "Microsoft JhengHei", system-ui, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #stage { position: fixed; inset: 0; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+  /* Floating 3D-pinned labels (landmarks, TrP circles, hotspots) */
+  #overlay { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 6; }
+  .pin {
+    position: absolute; transform: translate(-50%, -100%);
+    padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    white-space: nowrap; box-shadow: 0 2px 8px rgba(15,23,42,0.18);
+    transition: opacity 0.18s ease;
+  }
+  .pin.landmark { background: #fef9c3; color: #854d0e; border: 1px solid #eab308; transform: translate(-50%, -165%); }
+  .pin.trp {
+    pointer-events: auto; cursor: pointer; transform: translate(-50%, -50%);
+    width: 26px; height: 26px; min-height: 26px; padding: 0; border-radius: 50%;
+    display: grid; place-items: center; line-height: 1;
+    background: rgba(15,23,42,0.78); color: #fff; border: 2px solid #5eead4; font-size: 12px;
+  }
+  .pin.trp.active { background: var(--teal); border-color: #fff; transform: translate(-50%, -50%) scale(1.15); }
+  .pin.trp.attach { border-style: dashed; border-color: #fbbf24; }
+  .pin.hotspot {
+    pointer-events: auto; cursor: pointer; transform: translate(-50%, -50%);
+    background: rgba(225,29,72,0.92); color: #fff; border: 2px solid #fff;
+    padding: 5px 10px; font-size: 12px; min-height: 28px; animation: pulsePin 1.8s infinite;
+  }
+  @keyframes pulsePin {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(225,29,72,0.55); }
+    50% { box-shadow: 0 0 0 10px rgba(225,29,72,0); }
+  }
+
+  /* Top bar */
+  .top {
+    position: fixed; top: max(10px, env(safe-area-inset-top)); left: 10px; right: 10px;
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 6px;
+    pointer-events: none; z-index: 12;
+  }
+  .top > * { pointer-events: auto; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    box-shadow: 0 6px 20px rgba(15,23,42,0.09); backdrop-filter: blur(8px);
+  }
+  .steps-bar { display: flex; gap: 3px; padding: 3px; align-items: center; }
+  .step-pill {
+    font-size: 11.5px; font-weight: 700; padding: 5px 7px; border-radius: 9px;
+    border: none; background: transparent; color: var(--muted); cursor: pointer; white-space: nowrap; min-height: 28px;
+  }
+  .step-pill.active { background: var(--teal); color: #fff; }
+  .top-right { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+  button {
+    font: inherit; font-size: 13px; border: 1px solid var(--line); background: #fff; color: var(--ink);
+    border-radius: 10px; padding: 6px 10px; min-height: 34px; cursor: pointer;
+  }
+  button:active { transform: scale(0.98); }
+  button.primary { background: var(--teal); border-color: var(--teal); color: #fff; font-weight: 700; }
+  button.amber { background: var(--amber); border-color: var(--amber); color: #fff; font-weight: 700; }
+  button.ghost { background: rgba(255,255,255,0.90); }
+  button.small { font-size: 12px; padding: 4px 8px; min-height: 28px; border-radius: 8px; }
+  button.active { background: var(--teal); border-color: var(--teal); color: #fff; font-weight: 600; }
+
+  /* Floating 3D screen tools (right edge) */
+  #hudTools {
+    position: fixed; right: 10px; top: 96px; z-index: 11;
+    display: flex; flex-direction: column; gap: 6px; align-items: flex-end;
+  }
+  .hud-btn {
+    background: rgba(255,255,255,0.92); border: 1px solid var(--line); border-radius: 999px;
+    padding: 5px 10px; font-size: 11.5px; font-weight: 700; min-height: 30px;
+    box-shadow: 0 3px 10px rgba(15,23,42,0.10); backdrop-filter: blur(6px);
+  }
+  .hud-btn.active { background: var(--teal); border-color: var(--teal); color: #fff; }
+  @media (min-width: 900px) { #hudTools { right: 392px; top: 62px; } }
+
+  /* Live floating caption on 3D screen (above slim bottom sheet) */
+  #stageCaption {
+    position: fixed; left: 50%; transform: translateX(-50%);
+    bottom: calc(min(36vh, 278px) + 12px); z-index: 11;
+    background: rgba(15,23,42,0.82); color: #fff; padding: 5px 12px; border-radius: 999px;
+    font-size: 12px; font-weight: 700; white-space: nowrap; max-width: 92vw;
+    overflow: hidden; text-overflow: ellipsis; pointer-events: none;
+    box-shadow: 0 4px 12px rgba(15,23,42,0.22); display: none;
+  }
+  #stageCaption.show { display: block; }
+  @media (min-width: 900px) {
+    #stageCaption { left: calc(50% - 180px); bottom: 20px; }
+  }
+
+  /* Corner 2D posture / stretch illustration card */
+  #cornerCard {
+    position: fixed; left: 10px; top: 54px; z-index: 11; width: 108px;
+    padding: 5px; cursor: pointer; transition: width 0.2s ease; display: none;
+  }
+  #cornerCard.show { display: block; }
+  #cornerCard.expanded { width: 236px; padding: 9px; }
+  #cornerCard .cc-head { display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 700; color: var(--teal); margin-bottom: 4px; }
+  #cornerCard img { width: 100%; height: auto; display: block; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0; }
+  #cornerCard .cc-desc { display: none; font-size: 12px; color: var(--muted); margin-top: 6px; line-height: 1.45; }
+  #cornerCard.expanded .cc-desc { display: block; }
+
+  /* Slim Bottom sheet (mobile) / Right panel (desktop) */
+  .sheet {
+    position: fixed; left: 10px; right: 10px; bottom: max(10px, env(safe-area-inset-bottom));
+    max-width: 540px; margin: 0 auto; padding: 10px 12px; z-index: 12;
+    display: flex; flex-direction: column; gap: 7px; max-height: 36vh; overflow-y: auto;
+  }
+  @media (min-width: 900px) {
+    .sheet { left: auto; top: 62px; bottom: 16px; right: 16px; width: 360px; max-height: none; margin: 0; }
+  }
+
+  .muscle-tabs { display: flex; gap: 4px; background: #f1f5f9; padding: 3px; border-radius: 10px; }
+  .muscle-tabs button {
+    flex: 1; border: none; background: transparent; min-height: 30px; font-size: 12px;
+    font-weight: 700; color: var(--muted); padding: 4px 6px; border-radius: 8px;
+  }
+  .muscle-tabs button.active { background: #fff; color: var(--teal); box-shadow: 0 1px 4px rgba(15,23,42,0.10); }
+
+  .h1 { font-size: 15.5px; font-weight: 800; margin: 0; }
+  .cue { font-size: 13px; color: var(--ink); margin: 0; }
+  .muted { font-size: 11.5px; color: var(--muted); margin: 0; }
+
+  .box { border-radius: 9px; padding: 7px 9px; font-size: 12px; }
+  .box.right-amt { background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; }
+  .box.warn { background: var(--danger-soft); border: 1px solid #fecaca; color: #991b1b; }
+  .box.q { background: #f0fdfa; border: 1px solid #99f6e4; color: #115e59; font-weight: 700; font-size: 13px; }
+
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .row.split { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+  .tabs { display: flex; gap: 4px; background: #f1f5f9; padding: 3px; border-radius: 10px; }
+  .tabs button { flex: 1; border: none; background: transparent; min-height: 30px; font-size: 12.5px; font-weight: 700; color: var(--muted); }
+  .tabs button.active { background: #fff; color: var(--ink); box-shadow: 0 1px 4px rgba(15,23,42,0.1); }
+
+  .timer { display: flex; align-items: center; justify-content: space-between; background: #f8fafc; border: 1px solid var(--line); border-radius: 10px; padding: 5px 10px; }
+  .timer-val { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--teal); }
+
+  details.more { border-top: 1px solid #e2e8f0; padding-top: 5px; }
+  details.more summary {
+    font-size: 12px; font-weight: 700; color: var(--muted); cursor: pointer;
+    list-style: none; display: flex; justify-content: space-between; align-items: center;
+  }
+  details.more summary::-webkit-details-marker { display: none; }
+  details.more .more-body { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+
+  #commonMenu { position: fixed; right: 10px; top: 54px; z-index: 20; width: 215px; padding: 10px; display: none; }
+  #commonMenu.show { display: block; }
+  #commonMenu button { width: 100%; text-align: left; margin-top: 6px; }
+
+  #loading {
+    position: fixed; inset: 0; display: grid; place-items: center;
+    background: rgba(238,242,246,0.9); font-size: 15px; font-weight: 700; z-index: 40;
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "/prototypes/3d-muscle-view/vendor/three/build/three.module.js",
+    "three/addons/": "/prototypes/3d-muscle-view/vendor/three/examples/jsm/",
+    "three-mesh-bvh": "/assets/3d/vendor/three-mesh-bvh.module.js",
+    "meshopt-decoder": "/assets/3d/vendor/meshopt_decoder.mjs"
+  }
+}
+</script>
+</head>
+<body>
+<div id="stage"></div>
+<div id="overlay"></div>
+<div id="loading">載入 Phasy 3D 模型（2.91 MB）…</div>
+
+<div class="top">
+  <div class="card steps-bar">
+    <button class="step-pill active" data-step="1">1. 點痛處</button>
+    <button class="step-pill" data-step="2">2. 按壓檢查</button>
+    <button class="step-pill" data-step="3">3. 按摩／拔罐</button>
+  </div>
+  <div class="top-right">
+    <button class="ghost small" id="btnSide">右側 ⇄</button>
+    <button class="ghost small" id="btnCommon">常用 ▾</button>
+    <a href="./index.html" style="text-decoration:none;"><button class="ghost small" type="button">56肌</button></a>
+  </div>
+</div>
+
+<div class="card" id="commonMenu">
+  <div style="font-size:12px;font-weight:700;color:var(--muted);">常用肌肉捷徑</div>
+  <button id="jumpUpperTrap" class="primary">斜方肌上部（淺層）</button>
+  <button id="jumpLevator">提肩胛肌（深層）</button>
+</div>
+
+<!-- Floating 3D screen tools -->
+<div id="hudTools"></div>
+
+<!-- Live 1-line action caption synced with 3D arrows -->
+<div id="stageCaption"></div>
+
+<!-- Expandable corner 2D posture / stretch illustration -->
+<div class="card" id="cornerCard" title="點一下放大／縮小">
+  <div class="cc-head"><span id="ccTitle">受助者姿勢</span><span id="ccToggle">放大 ⤢</span></div>
+  <div id="ccSvg"></div>
+  <div class="cc-desc" id="ccDesc"></div>
+</div>
+
+<!-- Slim dynamic bottom sheet / desktop side panel -->
+<div class="card sheet" id="sheet"></div>
+
+<script type="module" src="./ux-demo.js"></script>
+</body>
+</html>

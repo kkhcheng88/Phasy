@@ -1,5 +1,7 @@
 // app.js — the Session flow (tickets 06 + 07). Fixed rules live here; every LLM call goes through llm.js.
 import * as ai from './llm.js';
+import { mountTeaching } from './teaching.js';
+import { saveSession, readSessions, downloadBackup } from './records.js';
 
 const $ = s => document.querySelector(s);
 const main = $('#main');
@@ -17,6 +19,9 @@ const MAX_CHECKS = 8;
 const SEARCH_CIRCLE = '在這一點附近約一至兩指寬的範圍內慢慢按，找最痛的一點。';
 const SEARCH_CIRCLE_LIGHT = '在這一點附近約一至兩指寬的範圍內輕輕按，找最敏感的一點。';
 const LOCATE_ONLY = '只用手指輕輕認位，不要向內按。';
+const pageParams = new URLSearchParams(location.search);
+let useTeaching = pageParams.get('teaching') === '1';
+let disposeTeaching = null;
 
 // ---------- Library
 
@@ -72,6 +77,7 @@ function newSession() {
     sides: [], zones: [], kind: null, description: '', reading: '', aiSituations: [], situations: [],
     test: null, testReason: '', testBefore: null,
     followups: [], candidates: [], checks: [], stopReason: '', picked: null, plan: [], planDrops: [],
+    methods: { cupping: false, manual: true },
     recheck: { muscles: {}, test: null }, summary: '', statuses: [],
     log: { llm: [], refusals: [], notes: [] },
   };
@@ -85,10 +91,12 @@ function newSession() {
 let acts = {};
 const timer = { id: 0 };
 function show(name, step, html, handlers = {}, back = null) {
+  disposeTeaching?.(); disposeTeaching = null;
   clearInterval(timer.id);
   acts = { ...handlers, back };
   $('#steps').innerHTML = `第 ${step} / 8 步・${STEPS[step - 1]}<div class="bar">${STEPS.map((_, i) => `<i class="${i < step ? 'on' : ''}"></i>`).join('')}</div>`;
   main.dataset.screen = name;
+  $('#open-records').disabled = !['start', 'end', 'history', 'teaching-demo', 'teaching-complete'].includes(name);
   main.dataset.n = String(+main.dataset.n + 1);
   main.innerHTML = (back ? '<button class="back" data-act="back">‹ 上一步</button>' : '') +
     pendingNotes.map(t => `<p class="note" role="status">${esc(t)}</p>`).join('') + html;
@@ -166,6 +174,7 @@ function screenStart() {
   const members = loadMembers();
   show('start', 1, `
     <h1>開始一節</h1>
+    <p class="hint">${ai.llmMode ? 'MVP2 試驗：AI 輔助推理' : 'MVP1：依知識庫及固定規則提供指引'}</p>
     <h2>今次誰是受助者？</h2>
     <div class="choices col">${members.map((m, i) => `<button data-act="who" data-v="${i}" aria-pressed="${pressed(S.receiver === i)}">${esc(m)}</button>`).join('')}</div>
     <details><summary>修改成員名稱</summary>
@@ -177,7 +186,8 @@ function screenStart() {
       <button data-act="helper" data-v="0" aria-pressed="${pressed(S.helper === false)}">沒有，自己做</button>
     </div>
     <p class="hint">沒有幫手時，只做自己可以做的檢查和伸展。</p>
-    <button class="primary" data-act="go">開始</button>`, {
+    <button class="primary" data-act="go">開始</button>
+    <p class="hint"><a href="?demo=teaching&variant=A">試看 3D 處理步驟教學（不用 API 金鑰）</a></p>`, {
     who: (v, b) => { S.receiver = +v; pick(b); ready(); },
     helper: (v, b) => { S.helper = v === '1'; pick(b); ready(); },
     rename: (v, el) => {
@@ -210,7 +220,7 @@ function screenWhere() {
     side: (v, b) => { S.sides = v === 'B' ? ['L', 'R'] : [v]; pick(b); ready(); },
     zone: (v, b) => { pick(b, true); S.zones = S.zones.includes(v) ? S.zones.filter(z => z !== v) : [...S.zones, v]; ready(); },
     kind: (v, b) => { S.kind = v; pick(b); ready(); },
-    next: screenSituationText,
+    next: () => ai.llmMode ? screenSituationText() : screenSituationPick('請揀最接近的一至兩項；都不像可以不揀。'),
   }, screenStart);
   const ready = () => enable('next', S.sides.length && S.zones.length && S.kind);
   ready();
@@ -259,15 +269,17 @@ function screenSituationPick(msg) {
   show('situation-pick', 2, `
     <h1>哪一種情況最接近？</h1>
     <p class="hint">${esc(msg)}</p>
+    ${!ai.llmMode ? `<label>補充描述（選填）<textarea data-input="description" placeholder="記下你感覺到的不適，方便下次比較。">${esc(S.description)}</textarea></label>` : ''}
     <div class="choices col">${L.situations.map(s => `<button data-act="sit" data-v="${esc(s.id)}" aria-pressed="${pressed(chosen.includes(s.id))}">${esc(s.name)}</button>`).join('')}</div>
     <button class="primary" data-act="ok">確定</button>`, {
+    description: v => { S.description = v; },
     sit: (v, b) => {
       if (chosen.includes(v)) chosen = chosen.filter(x => x !== v);
       else if (chosen.length < 2) chosen.push(v);
       main.querySelectorAll('[data-act="sit"]').forEach(x => x.setAttribute('aria-pressed', pressed(chosen.includes(x.dataset.v))));
     },
     ok: () => { S.situations = chosen; chooseTest(); },
-  }, screenSituationText);
+  }, ai.llmMode ? screenSituationText : screenWhere);
 }
 
 async function chooseTest() {
@@ -300,7 +312,7 @@ function screenTest() {
     <button class="primary" data-act="next">下一步</button>`, {
     score: (v, b) => { S.testBefore = +v; pick(b); enable('next', true); },
     next: startFollowups,
-  }, screenSituationText);
+  }, ai.llmMode ? screenSituationText : () => screenSituationPick('請揀最接近的一至兩項；都不像可以不揀。'));
   enable('next', S.testBefore != null);
 }
 
@@ -396,7 +408,7 @@ function screenCandidates() {
   }
   show('candidates', 3, `
     <h1>可疑肌肉</h1>
-    <p class="hint"><i class="sw su"></i>斜紋 = 懷疑，未按壓。排得越前越可疑。</p>
+    <p class="hint"><i class="sw su"></i>斜紋 = 懷疑，未按壓。${ai.llmMode ? '排得越前越可疑。' : '依符合的位置數目及誘發情況排序，並列明每項原因。'}</p>
     ${S.candidates.map((c, i) => `<div class="card" data-muscle="${esc(c.muscle)}">
       <h3><i class="sw su"></i>${i + 1}. ${esc(mName(c.muscle))}・${SIDE[c.side]}邊${c.aiAdded ? '<span class="tag">AI 加入</span>' : ''}</h3>
       <p class="en">${esc(get(c.muscle).nameEn)}</p>
@@ -549,9 +561,12 @@ function screenPick() {
     <h1>揀要處理的肌肉</h1>
     ${fam.length ? `<h2>出現平時那種痛</h2><div class="choices col">${fam.map(row).join('')}</div>` : ''}
     ${rest.length ? `<h2>有壓痛（5 分或以上），但不是平時那種痛</h2><div class="choices col">${rest.map(row).join('')}</div>` : ''}
+    ${!ai.llmMode && S.helper ? `<h2>處理方法</h2><p class="hint">每條選定肌肉都會安排伸展；你可以另外選手法或抽真空拔罐。</p>
+      <div class="choices">${['manual', 'cupping'].map(k => `<button data-act="method" data-v="${k}" aria-pressed="${S.methods[k]}">${KIND_ZH[k]}</button>`).join('')}</div>` : ''}
     <button class="primary" data-act="next">下一步：處理方案</button>
     <button class="wide" data-act="end">不處理，直接結束</button>`, {
     tick: (v, b) => { pick(b, true); S.picked = S.picked.includes(v) ? S.picked.filter(k => k !== v) : [...S.picked, v]; ready(); },
+    method: (v, b) => { S.methods[v] = !S.methods[v]; pick(b, true); },
     next: makePlan,
     end,
   });
@@ -568,8 +583,8 @@ function allowedTreatments() {
     const [mid, side] = key.split('|');
     const m = get(mid);
     const items = [
-      ...(S.helper ? list(m, 'cupping').map(x => ['cupping', x]) : []),
-      ...(S.helper ? list(m, 'manual').map(x => ['manual', x]) : []),
+      ...(S.helper && (ai.llmMode || S.methods.cupping) ? list(m, 'cupping').map(x => ['cupping', x]) : []),
+      ...(S.helper && (ai.llmMode || S.methods.manual) ? list(m, 'manual').map(x => ['manual', x]) : []),
       ...list(m, 'stretches').filter(x => S.helper || x.helper === false).map(x => ['stretch', x]),
     ];
     for (const [kind, x] of items) {
@@ -644,7 +659,15 @@ function screenPlan() {
     ${rs.map((k, i) => `<div class="card"><h3>第 ${i + 1} 輪：${KIND_ZH[k]}</h3>
       ${S.plan.filter(x => x.kind === k).map(x => `<p data-item="${esc(x.id)}"><strong>${esc(itemLabel(x.id))}</strong>・${esc(mName(x.muscle))}・${sidesText(x.sides)}<br><span class="hint">${esc(x.reason)}</span></p>`).join('')}
     </div>`).join('')}
-    <button class="primary" data-act="go">開始第 1 輪</button>`, { go: () => screenRound(0) }, screenPick);
+    <button class="primary" data-act="go">開始第 1 輪</button>
+    <button class="wide" data-act="teach">試用 3D 步驟教學</button>`, {
+      go: () => screenRound(0),
+      teach: () => {
+        useTeaching = true;
+        const url = new URL(location.href); url.searchParams.set('teaching', '1');
+        history.replaceState(null, '', url); screenRound(0);
+      },
+    }, screenPick);
 }
 
 function itemDetail(x) {
@@ -666,6 +689,14 @@ function itemDetail(x) {
 
 function screenRound(i) {
   const rs = rounds(), k = rs[i], last = i === rs.length - 1;
+  if (useTeaching) {
+    show('round', 6, `<h1>第 ${i + 1} 輪：${KIND_ZH[k]}</h1><div id="teaching"></div>`);
+    disposeTeaching = mountTeaching($('#teaching'), {
+      library: L, items: S.plan.filter(x => x.kind === k),
+      onComplete: () => last ? screenRecheck() : screenRound(i + 1), onBack: screenPlan,
+    });
+    return;
+  }
   show('round', 6, `
     <h1>第 ${i + 1} 輪：${KIND_ZH[k]}</h1>
     ${k === 'cupping' ? '<p class="hint">所有杯一起放好，再用一個計時。</p>' : ''}
@@ -678,6 +709,33 @@ function screenRound(i) {
     tstop: () => { clearInterval(timer.id); $('#clock').textContent = '計時'; },
     next: () => (last ? screenRecheck() : screenRound(i + 1)),
   }, () => (i ? screenRound(i - 1) : screenPlan()));
+}
+
+// Ticket 13: read-only teaching preview using Library items, with no Session log or AI calls.
+let demoHelper = true;
+function screenTeachingDemo(kind = 'cupping') {
+  if (!demoHelper) kind = 'stretch';
+  const pickItem = (mid, type) => {
+    const muscle = get(mid), key = { cupping: 'cupping', manual: 'manual', stretch: 'stretches' }[type];
+    const item = muscle?.[key]?.find(x => demoHelper || (type === 'stretch' && x.helper === false));
+    return item ? { id: item.id, kind: type, muscle: mid, sides: ['R'] } : null;
+  };
+  const mids = kind === 'cupping' ? ['m-trap-upper', 'm-trap-middle'] : kind === 'manual' ? ['m-levator-scapulae'] : ['m-trap-upper', 'm-levator-scapulae'];
+  const items = mids.map(mid => pickItem(mid, kind)).filter(Boolean);
+  $('#noai').hidden = true; $('#who').textContent = '教學示範';
+  show('teaching-demo', 6, `<h1>不用影片，跟着做</h1>
+    <p class="teach-demo-label">教學原型 · 示範右側的處理步驟。這裏不會記錄成員資料，也不會發送 AI 請求。</p>
+    <div class="teach-demo-controls">${ROUNDS.map(k => `<button data-act="demo-kind" data-v="${k}" aria-pressed="${kind === k}" ${!demoHelper && k !== 'stretch' ? 'disabled' : ''}>${KIND_ZH[k]}</button>`).join('')}</div>
+    <p><button data-act="demo-helper" aria-pressed="${demoHelper}">${demoHelper ? '目前有幫手：切換為自己做' : '目前自己做：切換為有幫手'}</button></p>
+    <div id="teaching"></div>`, {
+    'demo-kind': v => screenTeachingDemo(v),
+    'demo-helper': () => { demoHelper = !demoHelper; screenTeachingDemo(kind); },
+  });
+  disposeTeaching = mountTeaching($('#teaching'), { library: L, items,
+    onBack: () => { location.href = './'; },
+    onComplete: () => show('teaching-complete', 6, `<h1>這輪示範完成</h1><p>你可以比較其他教學版面，或回到一節流程。</p>
+      <button class="primary" data-act="preview">再看示範</button><p><a href="./">回到一節流程</a></p>`, { preview: () => screenTeachingDemo(kind) }),
+  });
 }
 
 function startTimer(sec) {
@@ -800,8 +858,14 @@ async function end() {
   });
   S.endedAt = new Date().toISOString();
   const all = ai.load('phasy.sessions', []);
-  ai.save('phasy.sessions', [...(Array.isArray(all) ? all : []).slice(-9), JSON.parse(logJson())]);
-  sendLog();
+  const record = JSON.parse(logJson());
+  const cached = ai.save('phasy.sessions', [...(Array.isArray(all) ? all : []).slice(-9), record]);
+  let saved = false;
+  try { await saveSession(record); saved = true; } catch { /* recent cache remains available when possible */ }
+  if (main.dataset.screen !== 'end') return;
+  if (ai.llmMode) sendLog();
+  else $('#sent').textContent = saved ? '紀錄已保存在這部手機，可在「紀錄」查看及匯出備份。' :
+    cached ? '完整紀錄儲存未能使用；最近紀錄暫存在這部手機，請在「紀錄」匯出備份。' : '這個瀏覽器未能保存紀錄；請保持本頁開啟並抄下結果。';
 }
 
 // The Session log: every input, every LLM request and reply with timings, refusals. Never the key.
@@ -811,9 +875,10 @@ function logJson() {
   const { log, ...state } = S;
   const rec = {
     app: 'phasy-session-flow', libraryFile: LIB, libraryVersion: L.version,
+    mode: ai.llmMode ? 'mvp2-llm' : 'mvp1-rules',
     ...state,
     receiver: { slot: 'AB'[S.receiver], name: members[S.receiver] },
-    settings: { base: set.base, model: set.model, effort: set.effort || null, keySet: ai.enabled() },
+    ...(ai.llmMode ? { settings: { base: set.base, model: set.model, effort: set.effort || null, keySet: ai.enabled() } } : {}),
     llm: log.llm, refusals: log.refusals, notes: log.notes,
   };
   let json = JSON.stringify(rec);
@@ -837,9 +902,13 @@ async function sendLog() {
 
 // ---------- settings
 
-function refreshBanner() { $('#noai').hidden = ai.enabled(); }
+function refreshBanner() {
+  $('#open-settings').hidden = !ai.llmMode;
+  $('#noai').hidden = !ai.llmMode || ai.enabled();
+}
 
 function openSettings(open) {
+  if (!ai.llmMode) return;
   $('#settings').hidden = !open;
   $('#flow').hidden = open;
   if (!open) { refreshBanner(); return; }
@@ -870,6 +939,37 @@ $('#set-test').addEventListener('click', async () => {
 $('#open-settings').addEventListener('click', () => openSettings($('#settings').hidden));
 $('#set-close').addEventListener('click', () => openSettings(false));
 
+// ---------- MVP1: local Session history and a portable backup
+
+async function screenHistory(slot = 'all') {
+  show('history-loading', 8, '<p>正在讀取這部手機的紀錄…</p>');
+  let saved = [], storageNote = '';
+  try { saved = await readSessions(); } catch { storageNote = '完整紀錄儲存未能使用，以下顯示暫存的最近紀錄。'; }
+  const recent = ai.load('phasy.sessions', []);
+  const records = new Map();
+  for (const record of [...(Array.isArray(recent) ? recent : []), ...saved])
+    if (record.startedAt && record.receiver?.slot) records.set(`${record.startedAt}|${record.receiver.slot}`, record);
+  const all = [...records.values()].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  const filtered = all.filter(x => slot === 'all' || x.receiver.slot === slot);
+  const members = loadMembers();
+  show('history', 8, `<h1>成員紀錄</h1><p class="hint">${storageNote || '紀錄保存在這部手機的瀏覽器。匯出備份會包含成員名稱及不適紀錄。'}</p>
+    <div class="choices">${[['all', '全部'], ['A', members[0]], ['B', members[1]]].map(([key, name]) =>
+      `<button data-act="history-member" data-v="${key}" aria-pressed="${key === slot}">${esc(name)}</button>`).join('')}</div>
+    <p>${filtered.length} 節紀錄${filtered.length > 50 ? '，以下顯示最近 50 節；備份包含全部紀錄' : ''}。</p>
+    ${filtered.slice(0, 50).map(x => `<article class="card" data-record="${esc(x.startedAt)}"><h2>${esc(x.receiver.name)} · ${esc(new Date(x.startedAt).toLocaleString('zh-HK'))}</h2>
+      <p>${esc(x.summary)}</p><p class="hint">${esc((x.zones ?? []).map(zoneName).join('、'))} · ${esc((x.sides ?? []).map(s => SIDE[s]).join('、'))}</p>
+      ${x.test ? `<p>測試動作：${esc(get(x.test)?.name ?? x.test)} · ${x.testBefore ?? '—'} → ${x.recheck?.test?.after ?? '—'}</p>` : ''}
+      <details><summary>查看肌肉分數</summary>${(x.statuses ?? []).filter(st => ['L', 'R'].some(s => typeof st[s] === 'number')).map(st =>
+        `<p>${esc(mName(st.muscle) || st.muscle)}：${['L', 'R'].filter(s => typeof st[s] === 'number').map(s => `${SIDE[s]} ${st[s]} 分`).join('、')}</p>`).join('')}</details></article>`).join('')}
+    <button class="primary" data-act="backup" ${all.length ? '' : 'disabled'}>匯出全部紀錄備份</button>
+    <button class="wide" data-act="return-start">回到開始</button>`, {
+      'history-member': v => screenHistory(v),
+      backup: () => downloadBackup(all),
+      'return-start': () => { newSession(); refreshBanner(); screenStart(); },
+    });
+}
+$('#open-records').addEventListener('click', () => screenHistory());
+
 // ---------- boot
 
 (async () => {
@@ -884,5 +984,6 @@ $('#set-close').addEventListener('click', () => openSettings(false));
     return;
   }
   newSession();
-  screenStart();
+  if (pageParams.get('demo') === 'teaching') screenTeachingDemo();
+  else screenStart();
 })();

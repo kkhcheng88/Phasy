@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-HK">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Phasy · 肌肉圖與觸壓檢查</title>
+  <link rel="stylesheet" href="map.css">
+</head>
+<body>
+  <header>
+    <a class="brand" href="./">Phasy <span>肌肉圖</span></a>
+    <label class="member-label">成員 <select id="member"><option value="A">成員 A</option><option value="B">成員 B</option></select></label>
+    <label class="helper-label"><input type="checkbox" id="helper" checked>有幫手</label>
+    <button id="history-button">紀錄 <span id="record-count" data-count="0">0</span></button>
+  </header>
+  <nav id="regions" aria-label="快速移動視角">
+    <button data-region="all" aria-pressed="true">全身</button><button data-region="tmj">顳顎 TMJ</button>
+    <button data-region="neck">肩頸</button><button data-region="upper-back">上背</button>
+    <button data-region="low-back">下背</button><button data-region="hips">臀髖</button>
+    <button data-region="legs">下肢</button><button data-region="arms">上肢</button>
+  </nav>
+  <main id="workspace">
+    <section class="anatomy" aria-label="可操作的全身肌肉圖">
+      <iframe id="body-map" title="全身 3D 肌肉圖，可轉動、縮放、剝層及點選肌肉" src="3d/?embed=1&workspace=1"></iframe>
+      <div class="map-intro" id="map-intro"><strong>不舒服在哪裏？</strong><span>在身體上點一下。可轉動、放大，或剝開表層找深層肌肉。</span></div>
+      <div class="map-legend"><span class="dot neutral"></span>未檢查 <span class="score-gradient"></span> 壓痛分 0–10 <span class="dot point"></span>你的壓痛記號</div>
+    </section>
+    <aside id="inspector">
+      <div class="search"><label for="muscle-search">找肌肉</label><input id="muscle-search" type="search" placeholder="中文或英文，例如：腰方肌、masseter" autocomplete="off"></div>
+      <div id="muscle-results" aria-label="可選取的肌肉"></div>
+      <section id="detail" aria-live="polite"><h1>從身體開始</h1><p>先指認不適位置，再看看甚麼動作會引起不適、觸壓會不會重現，以及痛有沒有傳到其他位置。</p><p class="muted">全身均可選取，包括下背、臀髖、下肢和顳顎區。</p></section>
+    </aside>
+  </main>
+  <div id="storage-status" role="status"></div>
+  <script type="module" src="map.js"></script>
+</body>
+</html>

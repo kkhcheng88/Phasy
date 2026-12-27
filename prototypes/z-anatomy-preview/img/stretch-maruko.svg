@@ -1,0 +1,69 @@
+<svg viewBox="0 0 400 300" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <radialGradient id="sglow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#5eead4" stop-opacity="0.8"/>
+      <stop offset="100%" stop-color="#5eead4" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="400" height="300" fill="#fffcf0"/>
+  <ellipse cx="200" cy="274" rx="95" ry="10" fill="#efe4d4"/>
+
+  <!-- Simple Wooden Chair -->
+  <g stroke="#3b2f2a" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="136" y="136" width="128" height="68" rx="10" fill="#e8c296"/>
+    <path d="M144 218 L140 272 M256 218 L260 272" stroke="#a1623b" stroke-width="7"/>
+    <path d="M144 218 L140 272 M256 218 L260 272"/>
+    <rect x="132" y="206" width="136" height="14" rx="6" fill="#d99b66"/>
+  </g>
+
+  <!-- Soft mint stretch glow on Right neck/shoulder -->
+  <ellipse cx="172" cy="134" rx="34" ry="26" fill="url(#sglow)"/>
+
+  <!-- Cheerful 90s Family-Anime Character doing seated neck stretch -->
+  <g stroke="#3b2f2a" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Legs & red skirt -->
+    <path d="M174 224 L174 268 M222 224 L222 268" stroke="#fde2cc" stroke-width="13"/>
+    <ellipse cx="174" cy="270" rx="14" ry="6" fill="#fff"/>
+    <ellipse cx="222" cy="270" rx="14" ry="6" fill="#fff"/>
+    <path d="M156 194 L244 194 L250 228 L150 228 Z" fill="#e85a5a"/>
+
+    <!-- Cozy pastel-mint/cream home top -->
+    <path d="M158 138 Q200 128 242 138 L244 198 L156 198 Z" fill="#ffffff"/>
+    <path d="M180 135 Q200 146 220 135" fill="none"/>
+
+    <!-- Right arm reaching straight down anchoring chair seat -->
+    <path d="M158 148 L146 208" stroke="#fde2cc" stroke-width="13"/>
+    <path d="M158 148 L146 208"/>
+    <ellipse cx="146" cy="210" rx="9" ry="7" fill="#fde2cc"/>
+
+    <!-- Neck (elongated on right side) -->
+    <path d="M186 122 Q196 132 206 136 L214 128 Q204 118 196 112 Z" fill="#fde2cc"/>
+
+    <!-- Tilted Head (classic short bob with bangs + rosy cheeks!) -->
+    <g transform="rotate(20 206 94)">
+      <ellipse cx="206" cy="92" rx="36" ry="33" fill="#fde2cc"/>
+      <!-- Bob hair -->
+      <path d="M170 96 C166 50, 246 48, 244 96 C244 108, 236 114, 230 112 C230 92, 230 76, 224 70 L216 80 L206 68 L196 80 L188 70 C178 76, 174 88, 170 96 Z" fill="#3b2f2a"/>
+      <!-- Happy curved eyes & rosy blush ovals -->
+      <path d="M188 94 Q194 88 200 94 M212 94 Q218 88 224 94" fill="none" stroke-width="2.8"/>
+      <ellipse cx="185" cy="103" rx="7" ry="4" fill="#ff9aa2" stroke="none"/>
+      <ellipse cx="227" cy="103" rx="7" ry="4" fill="#ff9aa2" stroke="none"/>
+      <path d="M200 104 Q206 111 212 104" fill="none" stroke-width="2.6"/>
+    </g>
+
+    <!-- Left arm curving gently over head to guide tilt -->
+    <path d="M242 146 Q278 112 246 68 Q226 52 204 60" fill="none" stroke="#fde2cc" stroke-width="13"/>
+    <path d="M242 146 Q278 112 246 68 Q226 52 204 60" fill="none"/>
+    <ellipse cx="202" cy="60" rx="10" ry="7" fill="#fde2cc"/>
+  </g>
+
+  <!-- Crisp curved coral tilt arrow -->
+  <path d="M266 54 Q296 74 294 112" fill="none" stroke="#e85a5a" stroke-width="5" stroke-linecap="round"/>
+  <path d="M284 102 L294 115 L304 102" fill="none" stroke="#e85a5a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Happy sparkles -->
+  <g fill="#ffd859" stroke="#3b2f2a" stroke-width="1.6">
+    <path d="M114 92 L117 100 L125 103 L117 106 L114 114 L111 106 L103 103 L111 100 Z"/>
+    <path d="M318 144 L320 150 L326 152 L320 154 L318 160 L316 154 L310 152 L316 150 Z"/>
+  </g>
+</svg>

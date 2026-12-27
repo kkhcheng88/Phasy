@@ -1,0 +1,71 @@
+// Regression for the product contract: the default MVP starts on an unrestricted 3D muscle map.
+import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
+const require = createRequire('C:/projects/Phasy/.scratch/phasy/data/bodyparts3d/build/package.json');
+const puppeteer = require('puppeteer-core');
+const origin = process.env.PHASY_TEST_ORIGIN || 'http://localhost:8770';
+const browser = await puppeteer.launch({ executablePath: process.env.PHASY_BROWSER || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  headless: true, args: ['--no-first-run', '--no-sandbox', '--enable-unsafe-swiftshader'] });
+try {
+  const page = await browser.newPage();
+  await page.setViewport({ width: 1280, height: 900 });
+  const errors = [], remote = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('request', r => { if (!r.url().startsWith(origin) && !r.url().startsWith('blob:')) remote.push(r.url()); });
+  await page.evaluateOnNewDocument(() => localStorage.setItem('phasy.settings', JSON.stringify({ key: 'saved-key-must-not-activate', base: 'https://example.invalid' })));
+  await page.goto(origin, { waitUntil: 'networkidle0' });
+  assert.ok(await page.$('#body-map'), 'Default page must contain the interactive 3D muscle map, not the old questionnaire');
+  const model = page.frames().find(f => f.url().includes('/3d/'));
+  await model.waitForFunction(() => window.__ready, { timeout: 30000 });
+  await page.waitForFunction(() => document.body.dataset.ready === 'true');
+  assert.ok(await model.evaluate(() => window.__stats.parts >= 400), 'Full body model must remain selectable');
+  await page.click('[data-region="low-back"]');
+  await page.click('[data-mesh="FJ1527"]');
+  await page.waitForSelector('[data-assessment="press"]');
+  await page.evaluate(() => { window.pickedPart = null; addEventListener('message', e => { if (e.data?.type === 'phasy:workspace-selected') window.pickedPart = e.data.part; }); });
+  const box = await page.$eval('#body-map', e => { const b = e.getBoundingClientRect(); return { x:b.x, y:b.y, width:b.width, height:b.height }; });
+  let picked = false;
+  for (const [dx, dy] of [[0,0],[25,0],[-25,0],[50,0],[-50,0],[0,40],[25,40],[-25,40],[50,40],[-50,40],[0,-40],[25,-40],[-25,-40]]) {
+    await page.mouse.click(box.x + box.width / 2 + dx, box.y + box.height / 2 + dy);
+    picked = await page.evaluate(() => window.pickedPart?.id === 'FJ1527' && Array.isArray(window.pickedPart.position));
+    if (picked) break;
+  }
+  assert.ok(picked, 'A real click on the 3D muscle must supply the observed point coordinates');
+  assert.match(await page.$eval('#detail', e => e.textContent), /髂肋肌|iliocostalis/i);
+  await page.click('[data-action="begin-check"]');
+  assert.ok(await page.$('#palpation-form'), 'Press assessment must be directly reachable from the selected muscle');
+  await page.$eval('#tenderness', e => { e.value = '6'; e.dispatchEvent(new Event('input', { bubbles: true })); });
+  await page.select('#familiar', 'yes');
+  await page.select('#pain-shape', 'elsewhere');
+  await page.type('#referral-note', '右側臀部出現平時那種痛');
+  await page.click('[data-action="save-check"]');
+  await page.waitForSelector('[data-action="recheck"]');
+  await page.click('[data-action="recheck"]');
+  await page.$eval('#tenderness', e => { e.value = '3'; e.dispatchEvent(new Event('input', { bubbles: true })); });
+  await page.select('#familiar', 'no'); await page.select('#pain-shape', 'point');
+  await page.click('[data-action="save-check"]');
+  await page.waitForFunction(() => document.querySelector('#detail').textContent.includes('6 → 3'));
+  const saved = await page.evaluate(async () => (await import('./map-store.js')).readChecks());
+  assert.deepEqual(saved[0].position, saved[1].position, 'Re-check must preserve the same clicked point');
+  assert.equal(saved[0].coordinateProvenance, 'member-selected-on-model');
+  await model.waitForFunction(() => window.__memberScores.FJ1527 === 3);
+  await page.click('[data-region="tmj"]');
+  await page.click('[data-mesh="FMA49001"]');
+  await page.waitForFunction(() => document.querySelector('#detail h1')?.textContent.includes('咬肌'));
+  assert.match(await page.$eval('#detail', e => e.textContent), /咬肌/);
+  assert.ok(await page.$('[data-assessment="press"]'));
+  assert.ok(await page.$('[data-assessment="movement"]'));
+  await page.click('[data-joint="R"]');
+  assert.match(await page.$eval('#detail h1', e => e.textContent), /顳顎關節/);
+  assert.ok(await page.$('[data-assessment="movement"]'), 'TMJ joint itself must be available separately from the muscles');
+  await page.click('[data-region="all"]');
+  await page.type('#muscle-search', 'gastrocnemius');
+  assert.ok(await page.$('[data-mesh]'), 'Lower-leg muscles must be selectable, not limited to neck/shoulders');
+  await page.reload({ waitUntil: 'networkidle0' });
+  await page.waitForFunction(() => document.body.dataset.ready === 'true');
+  const count = await page.$eval('#record-count', e => Number(e.dataset.count));
+  assert.ok(count >= 2, 'The recorded press and re-check survive a reload');
+  assert.deepEqual(remote, [], 'MVP1 must make no LLM or other external requests');
+  assert.deepEqual(errors, []);
+  console.log('PASS: default 3D map; full body; low-back press + re-check; TMJ; persistent scores; no external calls');
+} finally { await browser.close(); }

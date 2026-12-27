@@ -1,0 +1,40 @@
+{
+  "gl": "ANGLE (AMD, AMD Radeon 780M Graphics (0x000015BF) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "viewport": "390x844 @2x",
+  "bench": {
+    "loadDecodeMs": 34,
+    "bvhBuildMs": 311,
+    "drawCallsFullBody": 3,
+    "triangles": 583935,
+    "bodySizeMetres": [
+      0.68,
+      1.71,
+      0.294
+    ],
+    "naiveRaycast": {
+      "hits": 44,
+      "medianMs": 31.6,
+      "p95Ms": 41.3,
+      "avgMs": 33.46
+    },
+    "bvhRaycast": {
+      "hits": 44,
+      "medianMs": 0,
+      "p95Ms": 0.2,
+      "avgMs": 0.043
+    },
+    "speedupFactor": 31600,
+    "render60FramesMs": 4,
+    "estFps": 120,
+    "samplePickedMuscles": [
+      "Iliotibial tract.l",
+      "Latissimus dorsi muscle.l",
+      "Teres minor muscle.l",
+      "Calcaneal tendon.l",
+      "Lateral head of gastrocnemius.l"
+    ]
+  },
+  "logs": [
+    "error: Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+}

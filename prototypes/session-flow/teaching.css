@@ -1,0 +1,56 @@
+/* THROWAWAY — ticket 13, scoped to the treatment teaching widget. */
+#teaching { padding-bottom: 70px; }
+.teach-state { padding: 8px 12px; margin: 12px 0; border-radius: 8px; background: var(--accent-soft); color: #0b4f5f; font-size: 14px; }
+.teach-item-tabs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; }
+.teach-item-tabs button { flex: 0 0 auto; max-width: 85%; }
+.teach-layout { display: grid; gap: 14px; }
+.teach-anatomy { min-width: 0; }
+.teach-model { width: 100%; height: 310px; border: 1px solid var(--line); border-radius: 14px; background: #eef1f4; }
+.teach-anatomy .hint { margin: 4px 0; font-size: 13px; }
+.teach-instructions { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+.teach-instructions h2 { margin: 0; }
+.teach-line { display: flex; gap: 10px; padding: 12px 0; margin: 0; border-bottom: 1px solid var(--line); }
+.teach-line strong, .teach-line span > span { display: block; }
+.teach-line strong { color: var(--accent); margin-bottom: 4px; font-size: 14px; }
+.teach-A .teach-line { font-size: 21px; min-height: 125px; border: 0; }
+.teach-A .card .teach-line { font-size: 17px; min-height: 0; }
+.teach-step-nav { display: flex; gap: 8px; }
+.teach-step-nav button { flex: 1; }
+.teach-amount { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+.teach-amount dl { margin: 8px 0; }
+.teach-amount dt { color: var(--muted); font-size: 14px; margin-top: 10px; }
+.teach-amount dd { margin: 0; }
+.teach-source { font-size: 12px; overflow-wrap: anywhere; }
+.teach-timer { text-align: center; padding: 14px; border: 2px solid var(--accent); border-radius: 14px; background: #fff; }
+.teach-timer > p:first-child { font-size: 15px; }
+.teach-clock { display: block; font-size: 40px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.teach-timer .choices { justify-content: center; }
+.teach-timer .hint { font-size: 13px; }
+.teach-clock-status { font-size: 14px; }
+.teach-finish { margin-top: 18px; display: grid; gap: 8px; }
+.teach-finish button.primary { margin: 0; }
+.teach-switcher { position: fixed; bottom: max(12px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 12px; z-index: 10; padding: 4px 6px; border-radius: 40px; background: #172a34;
+  color: #fff; white-space: nowrap; box-shadow: 0 3px 18px #0003; font-size: 14px; }
+.teach-switcher button { min-width: 44px; min-height: 44px; border-radius: 50%; padding: 4px; background: #2b414e; color: #fff; border: 0; }
+.teach-B { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: start; gap: 10px; }
+.teach-B .teach-anatomy { position: sticky; top: 8px; }
+.teach-B .teach-model { height: 320px; }
+.teach-B .teach-instructions { padding: 10px; }
+.teach-B .teach-clock-panel { grid-column: 1 / -1; }
+.teach-C .teach-content { order: 0; }
+.teach-C .teach-clock-panel { order: 1; }
+.teach-C .teach-anatomy { order: 2; }
+.teach-C .teach-line input { width: 24px; min-height: 24px; height: 24px; flex: 0 0 auto; margin-top: 4px; accent-color: var(--accent); }
+.teach-demo-controls { display: flex; gap: 8px; flex-wrap: wrap; }
+.teach-demo-controls button { flex: 1; }
+.teach-demo-label { margin-top: 12px; padding: 10px 12px; border: 1px dashed var(--accent); border-radius: 10px; font-size: 14px; }
+body:has(#teaching) .wrap { max-width: 960px; }
+@media (min-width: 700px) {
+  .teach-A { grid-template-columns: 1fr 1fr; }
+  .teach-A .teach-anatomy { grid-row: span 2; position: sticky; top: 12px; }
+  .teach-A .teach-model { height: 440px; }
+  .teach-C { grid-template-columns: 3fr 2fr; }
+  .teach-C .teach-content { grid-row: span 2; }
+  .teach-C .teach-anatomy { order: 1; }
+}

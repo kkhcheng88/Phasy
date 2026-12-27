@@ -10,6 +10,7 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
+const MODEL_ROOT = path.resolve(ROOT, '../3d-muscle-view');
 const LOG_DIR = path.resolve(ROOT, '../../.scratch/phasy/session-logs');
 const MOCK = process.argv.includes('--mock');
 const pi = process.argv.indexOf('--port');
@@ -117,8 +118,21 @@ const server = http.createServer(async (req, res) => {
     if (MOCK && url.pathname === '/mock/flags') { flags = Object.fromEntries(url.searchParams); return send(res, 200, flags); }
     if (MOCK && req.method === 'POST' && url.pathname === '/mock/chat/completions') return await mockChat(req, res);
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, { error: 'method not allowed' });
-    let file = path.resolve(ROOT, '.' + decodeURIComponent(url.pathname));
-    if (file !== ROOT && !file.startsWith(ROOT + path.sep)) return send(res, 403, 'forbidden', 'text/plain');
+    // Serve the existing viewer and its two models without exposing the rest of the repository.
+    const modelFiles = { '/3d/': 'index.html', '/3d/index.html': 'index.html', '/3d/body-low.wasm': 'body-low.wasm', '/3d/body.wasm': 'body.wasm' };
+    for (const file of ['LICENSE', 'build/three.module.js', 'build/three.core.js', 'examples/jsm/controls/OrbitControls.js',
+      'examples/jsm/loaders/GLTFLoader.js', 'examples/jsm/utils/BufferGeometryUtils.js', 'examples/jsm/utils/SkeletonUtils.js'])
+      modelFiles['/3d/vendor/three/' + file] = 'vendor/three/' + file;
+    const decodedPath = decodeURIComponent(url.pathname);
+    let file;
+    if (decodedPath.startsWith('/3d/')) {
+      if (!Object.hasOwn(modelFiles, decodedPath)) return send(res, 404, 'not found', 'text/plain');
+      file = path.join(MODEL_ROOT, modelFiles[decodedPath]);
+    } else {
+      const route = decodedPath === '/' && !url.searchParams.has('demo') ? '/map.html' : decodedPath;
+      file = path.resolve(ROOT, '.' + route);
+      if (file !== ROOT && !file.startsWith(ROOT + path.sep)) return send(res, 403, 'forbidden', 'text/plain');
+    }
     if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
     if (!fs.existsSync(file)) return send(res, 404, 'not found', 'text/plain');
     send(res, 200, fs.readFileSync(file), TYPES[path.extname(file).toLowerCase()] ?? 'application/octet-stream');

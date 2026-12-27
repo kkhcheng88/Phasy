@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="zh-HK">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phasy Z-Anatomy 3D Asset Verification</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: linear-gradient(180deg, #eef2f6, #d7dfe8); font: 13px/1.4 system-ui, sans-serif; color: #1e293b; }
+  #stage { position: fixed; inset: 0; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #hud { position: fixed; top: 10px; left: 10px; right: 10px; background: rgba(255,255,255,0.9); border: 1px solid #cbd5e1; border-radius: 10px; padding: 8px 10px; font-size: 12px; pointer-events: none; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "/prototypes/3d-muscle-view/vendor/three/build/three.module.js",
+    "three/addons/": "/prototypes/3d-muscle-view/vendor/three/examples/jsm/",
+    "three-mesh-bvh": "/assets/3d/vendor/three-mesh-bvh.module.js",
+    "meshopt-decoder": "/assets/3d/vendor/meshopt_decoder.mjs"
+  }
+}
+</script>
+</head>
+<body>
+<div id="stage"></div>
+<div id="hud">Loading Z-Anatomy GLB...</div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshBVH, acceleratedRaycast } from 'three-mesh-bvh';
+import { MeshoptDecoder } from 'meshopt-decoder';
+
+const hud = document.getElementById('hud');
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight, false);
+document.getElementById('stage').appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.02, 20);
+scene.add(camera);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a93a0, 1.55));
+const key = new THREE.DirectionalLight(0xffffff, 1.5);
+key.position.set(0.8, 1.2, 1.4);
+camera.add(key);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = false;
+
+const tNavStart = performance.now();
+await MeshoptDecoder.ready;
+const loader = new GLTFLoader();
+loader.setMeshoptDecoder(MeshoptDecoder);
+
+const [gltf, manifest] = await Promise.all([
+  loader.loadAsync('/assets/3d/z-anatomy.glb'),
+  fetch('/assets/3d/z-anatomy-manifest.json').then(r => r.json()),
+]);
+const loadDecodeMs = Math.round(performance.now() - tNavStart);
+
+const root = gltf.scene;
+const skin = root.getObjectByName('skin');
+const bones = root.getObjectByName('bones');
+const muscles = root.getObjectByName('muscles');
+const safety = root.getObjectByName('safety');
+
+// Ensure geometry bounds + build BVH for all 4 layers
+const tBvh0 = performance.now();
+for (const m of [skin, bones, muscles, safety]) {
+  m.geometry.computeBoundingBox();
+  m.geometry.computeBoundingSphere();
+  m.geometry.boundsTree = new MeshBVH(m.geometry);
+}
+const bvhBuildMs = Math.round(performance.now() - tBvh0);
+
+// --- Materials ---
+// 1. Translucent outer skin silhouette (subtle Fresnel-like rim + soft tint)
+skin.material = new THREE.MeshStandardMaterial({
+  color: 0xdcc5b2,
+  roughness: 0.75,
+  metalness: 0,
+  transparent: true,
+  opacity: 0.16,
+  depthWrite: false,
+  side: THREE.FrontSide,
+});
+skin.renderOrder = 3;
+
+// 2. Solid orientation bones
+bones.material = new THREE.MeshStandardMaterial({
+  color: 0xeee6d6,
+  roughness: 0.78,
+  metalness: 0,
+});
+bones.renderOrder = 0;
+
+// 3. Muscles: dual-pass sharing the exact same BufferGeometry (solid focused + optional ghost context)
+const muscleParts = muscles.userData.parts;
+const muscleState = new Uint8Array(muscleParts.length * 4);
+const muscleTex = new THREE.DataTexture(muscleState, muscleParts.length, 1, THREE.RGBAFormat);
+const muscleUniforms = { uState: { value: muscleTex } };
+
+function makeMuscleMat(mode) {
+  // mode === 'solid': draw parts with A >= 0.9
+  // mode === 'ghost': draw parts with 0.05 < A < 0.9 at low opacity
+  const mat = new THREE.MeshStandardMaterial({
+    roughness: 0.58,
+    metalness: 0,
+    side: THREE.DoubleSide,
+    transparent: mode === 'ghost',
+    depthWrite: mode === 'solid',
+    opacity: mode === 'ghost' ? 0.18 : 1.0,
+  });
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uState = muscleUniforms.uState;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float _part;\nuniform sampler2D uState;\nvarying vec4 vPart;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPart = texelFetch(uState, ivec2(int(_part + 0.5), 0), 0);');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec4 vPart;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        ${mode === 'solid'
+          ? 'if (vPart.a < 0.9) discard;'
+          : 'if (vPart.a < 0.05 || vPart.a >= 0.9) discard;'}
+        diffuseColor.rgb = vPart.rgb;
+      `);
+  };
+  return mat;
+}
+
+muscles.material = makeMuscleMat('solid');
+muscles.renderOrder = 1;
+const musclesGhost = new THREE.Mesh(muscles.geometry, makeMuscleMat('ghost'));
+musclesGhost.name = 'muscles_ghost';
+musclesGhost.position.copy(muscles.position);
+musclesGhost.quaternion.copy(muscles.quaternion);
+musclesGhost.scale.copy(muscles.scale);
+musclesGhost.visible = false;
+musclesGhost.renderOrder = 2;
+root.add(musclesGhost);
+
+// 4. On-demand safety vessels/nerves/kidneys
+const safetyParts = safety.userData.parts;
+const safetyState = new Uint8Array(safetyParts.length * 4);
+const safetyTex = new THREE.DataTexture(safetyState, safetyParts.length, 1, THREE.RGBAFormat);
+const safetyUniforms = { uState: { value: safetyTex } };
+const SAFETY_COLORS = {
+  artery: new THREE.Color('#dc2626'),
+  vein:   new THREE.Color('#2563eb'),
+  nerve:  new THREE.Color('#eab308'),
+  organ:  new THREE.Color('#ea580c'),
+};
+
+const safetyMat = new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.05, side: THREE.DoubleSide });
+safetyMat.onBeforeCompile = (sh) => {
+  sh.uniforms.uState = safetyUniforms.uState;
+  sh.vertexShader = sh.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute float _part;\nuniform sampler2D uState;\nvarying vec4 vPart;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPart = texelFetch(uState, ivec2(int(_part + 0.5), 0), 0);');
+  sh.fragmentShader = sh.fragmentShader
+    .replace('#include <common>', '#include <common>\nvarying vec4 vPart;')
+    .replace('#include <color_fragment>', `#include <color_fragment>
+      if (vPart.a < 0.5) discard;
+      diffuseColor.rgb = vPart.rgb;
+    `);
+};
+safety.material = safetyMat;
+safety.visible = false;
+safety.renderOrder = 1;
+
+scene.add(root);
+
+const fullBox = new THREE.Box3().setFromObject(skin);
+const fullCenter = fullBox.getCenter(new THREE.Vector3());
+const fullSize = fullBox.getSize(new THREE.Vector3());
+
+function setNormalMuscles() {
+  const base = new THREE.Color('#b66a62');
+  for (let i = 0; i < muscleParts.length; i++) {
+    muscleState[i * 4] = base.r * 255;
+    muscleState[i * 4 + 1] = base.g * 255;
+    muscleState[i * 4 + 2] = base.b * 255;
+    muscleState[i * 4 + 3] = 255;
+  }
+  muscleTex.needsUpdate = true;
+  musclesGhost.visible = false;
+  safety.visible = false;
+}
+
+function focusScenario({ title, focusMuscleIds, safetyIds = [], viewDir = [0, 0.1, -1], zoom = 0.55, skinOpacity = 0.14 }) {
+  const focusSet = new Set(focusMuscleIds);
+  const hi = new THREE.Color('#0ea5a4'); // clinical teal/emerald highlight
+  const ghost = new THREE.Color('#a8847e');
+  for (let i = 0; i < muscleParts.length; i++) {
+    const isHit = focusSet.has(muscleParts[i].id);
+    const c = isHit ? hi : ghost;
+    muscleState[i * 4] = c.r * 255;
+    muscleState[i * 4 + 1] = c.g * 255;
+    muscleState[i * 4 + 2] = c.b * 255;
+    muscleState[i * 4 + 3] = isHit ? 255 : 128;
+  }
+  muscleTex.needsUpdate = true;
+  musclesGhost.visible = true;
+  skin.material.opacity = skinOpacity;
+
+  // Enable requested safety structures
+  const sSet = new Set(safetyIds);
+  for (let i = 0; i < safetyParts.length; i++) {
+    const c = SAFETY_COLORS[safetyParts[i].kind] || SAFETY_COLORS.artery;
+    safetyState[i * 4] = c.r * 255;
+    safetyState[i * 4 + 1] = c.g * 255;
+    safetyState[i * 4 + 2] = c.b * 255;
+    safetyState[i * 4 + 3] = sSet.has(safetyParts[i].id) ? 255 : 0;
+  }
+  safetyTex.needsUpdate = true;
+  safety.visible = sSet.size > 0;
+
+  // Frame focused muscles
+  const box = new THREE.Box3();
+  for (const m of manifest.layers.muscles) {
+    if (focusSet.has(m.id)) {
+      const p = new THREE.Vector3(...m.center);
+      box.expandByPoint(p);
+    }
+  }
+  const center = box.isEmpty() ? fullCenter.clone() : box.getCenter(new THREE.Vector3());
+  controls.target.copy(center);
+  const dir = new THREE.Vector3(...viewDir).normalize();
+  camera.position.copy(center).addScaledVector(dir, zoom);
+  controls.update();
+  renderer.render(scene, camera);
+  hud.textContent = `${title} | drawCalls=${renderer.info.render.calls}`;
+}
+
+function showFullBody(which) {
+  setNormalMuscles();
+  skin.material.opacity = 0.16;
+  controls.target.copy(fullCenter);
+  const dir = which === 'front' ? new THREE.Vector3(0, 0.08, 1) : new THREE.Vector3(0, 0.08, -1);
+  camera.position.copy(fullCenter).addScaledVector(dir.normalize(), 3.25);
+  controls.update();
+  renderer.render(scene, camera);
+  hud.textContent = `Full Body (${which}) | drawCalls=${renderer.info.render.calls}`;
+}
+
+// Benchmark raycasting WITH vs WITHOUT three-mesh-bvh across 60 grid rays on full body back view
+function benchmarkRaycast() {
+  showFullBody('back');
+  const raycaster = new THREE.Raycaster();
+  const pts = [];
+  for (let gx = 0; gx < 6; gx++) {
+    for (let gy = 0; gy < 10; gy++) {
+      pts.push(new THREE.Vector2(-0.35 + gx * 0.14, -0.75 + gy * 0.16));
+    }
+  }
+
+  // 1. Default Three.js Raycast (without BVH)
+  THREE.Mesh.prototype.raycast = THREE.Mesh.prototype._origRaycast || THREE.Mesh.prototype.raycast;
+  const origRaycast = THREE.Mesh.prototype.raycast;
+  THREE.Mesh.prototype._origRaycast = origRaycast;
+
+  const naiveTimes = [];
+  let naiveHits = 0;
+  for (const p of pts) {
+    raycaster.setFromCamera(p, camera);
+    const t0 = performance.now();
+    const hits = raycaster.intersectObjects([skin, muscles, bones], false);
+    naiveTimes.push(performance.now() - t0);
+    if (hits.length) naiveHits++;
+  }
+
+  // 2. Accelerated BVH Raycast (three-mesh-bvh)
+  THREE.Mesh.prototype.raycast = acceleratedRaycast;
+  raycaster.firstHitOnly = true;
+  const bvhTimes = [];
+  let bvhHits = 0;
+  let samplePicks = [];
+  for (const p of pts) {
+    raycaster.setFromCamera(p, camera);
+    const t0 = performance.now();
+    const hits = raycaster.intersectObjects([muscles, bones], false);
+    bvhTimes.push(performance.now() - t0);
+    if (hits.length) {
+      bvhHits++;
+      if (samplePicks.length < 8 && hits[0].object === muscles) {
+        const partIdx = muscles.geometry.getAttribute('_part').getX(hits[0].face.a);
+        samplePicks.push(muscleParts[partIdx].name);
+      }
+    }
+  }
+
+  const stat = (arr) => {
+    const s = [...arr].sort((a, b) => a - b);
+    return {
+      medianMs: +s[Math.floor(s.length / 2)].toFixed(3),
+      p95Ms: +s[Math.floor(s.length * 0.95)].toFixed(3),
+      avgMs: +(s.reduce((a, b) => a + b, 0) / s.length).toFixed(3),
+    };
+  };
+
+  // Measure sustained render FPS over 60 frames
+  const tFps0 = performance.now();
+  for (let i = 0; i < 60; i++) {
+    controls.update();
+    renderer.render(scene, camera);
+  }
+  const render60Ms = performance.now() - tFps0;
+
+  return {
+    loadDecodeMs,
+    bvhBuildMs,
+    drawCallsFullBody: renderer.info.render.calls,
+    triangles: renderer.info.render.triangles,
+    bodySizeMetres: fullSize.toArray().map(n => +n.toFixed(3)),
+    naiveRaycast: { hits: naiveHits, ...stat(naiveTimes) },
+    bvhRaycast: { hits: bvhHits, ...stat(bvhTimes) },
+    speedupFactor: +(stat(naiveTimes).medianMs / Math.max(0.001, stat(bvhTimes).medianMs)).toFixed(1),
+    render60FramesMs: Math.round(render60Ms),
+    estFps: Math.min(120, Math.round(60000 / Math.max(1, render60Ms))),
+    samplePickedMuscles: [...new Set(samplePicks)],
+  };
+}
+
+window.__api = { showFullBody, focusScenario, benchmarkRaycast, manifest };
+showFullBody('back');
+window.__ready = true;
+</script>
+</body>
+</html>

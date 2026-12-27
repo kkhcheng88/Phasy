@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire('C:/projects/Phasy/.scratch/phasy/data/bodyparts3d/build/');
@@ -13,8 +14,8 @@ const puppeteer = require('puppeteer-core');
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LOG_DIR = path.resolve(APP, '../../.scratch/phasy/session-logs');
-const SHOTS = 'C:/Users/Kaho/AppData/Local/Temp/claude/C--projects-Phasy/203379e5-af3f-4aae-8c6a-ee18fcb02392/scratchpad/shots/session';
-const EDGE = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
+const SHOTS = path.join(os.tmpdir(), `phasy-session-checks-${Date.now()}`);
+const EDGE = process.env.PHASY_BROWSER || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const PORT = 8771, ORIGIN = `http://localhost:${PORT}`;
 const KEY = 'sk-test-DO-NOT-LOG-123';
 const STUB = 'test/library.stub.json';
@@ -28,7 +29,6 @@ function check(c, ok, msg) {
 }
 
 fs.mkdirSync(SHOTS, { recursive: true });
-for (const f of fs.readdirSync(SHOTS)) if (f.endsWith('.png')) fs.unlinkSync(path.join(SHOTS, f));
 
 // ---------- server + browser
 
@@ -40,10 +40,14 @@ await new Promise((resolve, reject) => {
   setTimeout(() => reject(new Error('server did not start')), 10000);
 });
 const setFlags = flags => fetch(`${ORIGIN}/mock/flags?${new URLSearchParams(flags)}`).then(r => r.json());
-const browser = await puppeteer.launch({ executablePath: EDGE, headless: true, args: ['--no-first-run'] });
+const browser = await puppeteer.launch({ executablePath: EDGE, headless: true, args: ['--no-first-run', ...JSON.parse(process.env.PHASY_BROWSER_ARGS || '[]')] });
 const allLogPosts = [], allLogFiles = [], allChat = [];
 
 async function openPage(name, url) {
+  // Legacy LLM scenarios explicitly opt into MVP2. MVP1 coverage supplies ?mvp=1.
+  const target = new URL(url);
+  target.pathname = '/index.html'; // The legacy Session flow is retained at this explicit route.
+  if (!target.searchParams.has('mvp') && name !== 'MVP1') target.searchParams.set('mvp', '2');
   const ctx = await browser.createBrowserContext();
   const page = await ctx.newPage();
   await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
@@ -55,7 +59,7 @@ async function openPage(name, url) {
   });
   fs.mkdirSync(LOG_DIR, { recursive: true });
   net.dirBefore = new Set(fs.readdirSync(LOG_DIR));
-  await page.goto(url, { waitUntil: 'load' });
+  await page.goto(target.href, { waitUntil: 'load' });
   await page.waitForSelector('#main[data-screen="start"]');
   return { ctx, page, net, d: driver(page, name) };
 }
@@ -118,9 +122,11 @@ async function toCandidates(d, page, p, out) {
   await d.tap('[data-act="kind"][data-v="疲累"]');
   await d.shot();
   s = await d.act('[data-act="next"]');
-  await page.type('textarea', p.text);
-  await d.shot();
-  s = await d.act('[data-act="next"]');
+  if (s === 'situation-text') {
+    await page.type('textarea', p.text);
+    await d.shot();
+    s = await d.act('[data-act="next"]');
+  }
   out.screens.push(s); await grabNotes();
   await d.shot();
   if (s === 'situation-confirm') s = await d.act('[data-act="yes"]');
@@ -222,6 +228,26 @@ async function logOf(net) { // the log file this Session saved = the new file in
 const stubPlan = { helper: true, side: 'R', zones: ['z-neck-back-upper', 'z-neck-back-lower', 'z-shoulder-top'], text: '開長途車之後，肩頸很攰', testScore: 6 };
 
 try {
+  // ---------- MVP1: a saved key must never activate LLM, including the connection test.
+  {
+    const { ctx, page, net, d } = await openPage('MVP1', `${ORIGIN}/?lib=${STUB}`);
+    await page.evaluate(({ key, base }) => localStorage.setItem('phasy.settings', JSON.stringify({ key, base, model: 'mock-model' })), { key: KEY, base: `${ORIGIN}/mock` });
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForSelector('#main[data-screen="start"]');
+    const connection = await page.evaluate(async () => (await import('./llm.js')).testConnection());
+    check('MVP1', await page.$eval('#open-settings', e => e.hidden) && connection.includes('MVP1'), 'AI settings and connection test are disabled despite a saved key');
+    const out = await runFlow(d, page, { ...stubPlan, helper: false, situation: 's-phone-head-down',
+      checks: [{ score: 6, familiar: true, shape: 'area', other: 2 }, { finish: true }], rises: [0], testAfter: 4 });
+    const sessions = await page.evaluate(async () => (await import('./records.js')).readSessions());
+    check('MVP1', out.end === 'end' && net.chat.length === 0 && net.logPosts.length === 0 && sessions[0]?.llm.length === 0,
+      `complete Session without LLM or server log posts; saved ${sessions.length} IndexedDB record(s)`);
+    check('MVP1', out.plan.length > 0 && out.plan.every(id => id.startsWith('st-')) && !JSON.stringify(sessions).includes(KEY), 'no Helper: Stretches only; no API key in records');
+    await page.click('#open-records');
+    await page.waitForSelector('#main[data-screen="history"]');
+    check('MVP1', await d.has('[data-record]') && await d.has('[data-act="backup"]:not(:disabled)'), 'saved Session is visible in history and available for backup');
+    check('MVP1', net.errors.length === 0, `no page errors (${net.errors.join(' | ')})`);
+    await ctx.close();
+  }
   // ---------- A: helper, full AI (mock), endpoint rejects reasoning_effort
   {
     await setFlags({ rejectEffort: 1 });

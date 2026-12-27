@@ -11,6 +11,14 @@ Does the Session flow feel like reasoning with a physiotherapist when the owner 
 
 ## Progress
 
+- 2026-11-11: owner changed delivery order to MVP1 without LLM, then MVP2 with LLM.
+  The default route now uses explicit situation choices, fixed rules and a local
+  Session summary, with IndexedDB history and JSON backup export. Saved provider
+  settings cannot activate LLM calls in MVP1; only `?mvp=2` enables that experiment.
+  MVP1 does not post Session logs to the PC. The old AI/mocked flow is retained and
+  regression-checked for MVP2. See `docs/mvp-plan.md` and the root README. The
+  earlier wait for a real provider key does not block trying MVP1.
+
 - 2026-09-24: the owner picked the Complaint: 「肩頸攰」 (neck and shoulders tired). The kind list (tight / sore / pain) has no "tired", so the prototype adds 疲累 as a fourth kind — a glossary question to settle after the test.
 - Hosting: the claude.ai artifact host blocks fetch to outside hosts (CSP), so the page cannot call DeepSeek from there. The prototype runs from the owner's PC (`prototypes/session-flow/server.mjs`, port 8770) and the phone opens it over home Wi-Fi; the server also saves each Session log to `.scratch/phasy/session-logs/` for review. v1 will need real static hosting — note for the v1 spec.
 - Data contract: `prototypes/session-flow/LIBRARY-FORMAT.md`. Library content (neck / shoulder muscles from Travell 3rd ed.) and the app are built in parallel against it.
